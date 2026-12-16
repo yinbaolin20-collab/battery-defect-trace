@@ -1,0 +1,1769 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>电芯不良异常追溯</title>
+<meta name="claude:search" content="电芯不良率异常追溯分析工具：把生产记录、工艺参数、来料记录和检验结果四张表按批次号合并，画出不良率控制图并标出异常开始日，自动对比异常与正常批次，把可疑因素按可能性排序并列出证据，给出隔离批次清单和 8D 报告初稿。内置模拟数据，可随机更换隐藏原因并揭晓答案，也可导入自己的 CSV。类似质量根因分析、SPC 追溯看板。">
+<style>
+:root{
+  --bg:#f4f6f9; --surface:#ffffff; --line:#dfe3e8; --line2:#eef1f4;
+  --ink:#16202c; --ink2:#4a5666; --ink3:#7a8594;
+  --accent:#1f6fd1; --accent-soft:#e6f0fb; --accent-ink:#14539f;
+  --crit:#d32f2f; --crit-soft:#fdecec;
+  --warn:#b26a00; --warn-soft:#fff4de; --warn-line:#f2c46b;
+  --good:#18794e; --good-soft:#e5f5ec;
+  --gray-mark:#a9b2bd; --gray-bar:#c9d0d8;
+  --period:#f2a600;
+  font-size:18px;
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--ink);font-family:"Microsoft YaHei","PingFang SC","Noto Sans CJK SC","Source Han Sans SC",system-ui,sans-serif;line-height:1.55}
+button{font:inherit;cursor:pointer}
+.app{max-width:1440px;margin:0 auto;padding:0 28px 60px}
+header.top{display:flex;align-items:center;gap:20px;padding:20px 0 14px;flex-wrap:wrap}
+header.top h1{font-size:1.75rem;margin:0;letter-spacing:.02em}
+header.top .sub{color:var(--ink2);font-size:.95rem}
+.badge-sim{display:inline-flex;align-items:center;gap:8px;background:var(--warn-soft);color:var(--warn);border:2px solid var(--warn-line);font-weight:700;padding:4px 14px;border-radius:999px;font-size:1rem}
+.badge-imp{display:inline-flex;align-items:center;gap:8px;background:var(--accent-soft);color:var(--accent-ink);border:2px solid #9cc2ee;font-weight:700;padding:4px 14px;border-radius:999px;font-size:1rem}
+.spacer{flex:1}
+.toolbar{display:flex;gap:12px;flex-wrap:wrap;align-items:center;padding:12px 16px;background:var(--surface);border:1px solid var(--line);border-radius:12px}
+.btn{border:1px solid var(--line);background:#fff;color:var(--ink);padding:9px 18px;border-radius:9px;font-size:1rem;font-weight:600;display:inline-flex;align-items:center;gap:8px}
+.btn:hover{border-color:#b8c1cc;background:#f8fafc}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:#fff;font-size:1.1rem;padding:10px 26px}
+.btn.primary:hover{background:var(--accent-ink)}
+.btn.ghost{background:transparent}
+.btn.small{font-size:.88rem;padding:6px 12px}
+.toolbar .sep{width:1px;height:30px;background:var(--line);margin:0 4px}
+.scen{color:var(--ink3);font-size:.9rem}
+nav.tabs{display:flex;gap:6px;margin:18px 0 0;border-bottom:2px solid var(--line);flex-wrap:wrap}
+nav.tabs button{border:none;background:none;padding:12px 20px;font-size:1.05rem;color:var(--ink2);font-weight:600;border-bottom:3px solid transparent;margin-bottom:-2px}
+nav.tabs button .no{display:inline-grid;place-items:center;width:26px;height:26px;border-radius:50%;background:var(--line2);color:var(--ink2);font-size:.85rem;margin-right:8px}
+nav.tabs button.on{color:var(--accent-ink);border-bottom-color:var(--accent)}
+nav.tabs button.on .no{background:var(--accent);color:#fff}
+nav.tabs button.locked{color:var(--ink3)}
+section.pane{display:none;padding-top:22px}
+section.pane.on{display:block}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:20px 24px;margin-bottom:18px}
+.card h2{font-size:1.3rem;margin:0 0 6px}
+.card h3{font-size:1.1rem;margin:0 0 8px}
+.muted{color:var(--ink2)}
+.small{font-size:.88rem}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:14px;margin-bottom:18px}
+.kpi{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:16px 20px}
+.kpi .l{color:var(--ink2);font-size:.95rem}
+.kpi .v{font-size:2rem;font-weight:700;line-height:1.2;margin-top:4px;font-variant-numeric:tabular-nums}
+.kpi .s{color:var(--ink3);font-size:.85rem;margin-top:2px}
+.kpi.crit .v{color:var(--crit)}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+@media (max-width:1000px){.grid2{grid-template-columns:1fr}}
+table.t{border-collapse:collapse;width:100%;font-size:.92rem;font-variant-numeric:tabular-nums}
+table.t th{background:#f3f5f8;text-align:left;font-weight:600;color:var(--ink2);padding:8px 10px;border-bottom:1px solid var(--line);white-space:nowrap;position:sticky;top:0}
+table.t td{padding:7px 10px;border-bottom:1px solid var(--line2);white-space:nowrap}
+table.t td.num,table.t th.num{text-align:right}
+table.t tr.abn td{background:#fff6f6}
+.scroll{overflow:auto;max-height:520px;border:1px solid var(--line);border-radius:8px}
+.tag{display:inline-block;font-size:.8rem;padding:1px 9px;border-radius:999px;font-weight:600;margin-right:4px;white-space:nowrap}
+.tag.crit{background:var(--crit-soft);color:var(--crit)}
+.tag.warn{background:var(--warn-soft);color:var(--warn)}
+.tag.acc{background:var(--accent-soft);color:var(--accent-ink)}
+.tag.good{background:var(--good-soft);color:var(--good)}
+.tag.gray{background:var(--line2);color:var(--ink2)}
+.issues{list-style:none;padding:0;margin:8px 0 0}
+.issues li{padding:6px 0 6px 30px;position:relative;font-size:.95rem}
+.issues li::before{position:absolute;left:0;top:6px;font-weight:700;width:22px;text-align:center;border-radius:50%;font-size:.8rem;line-height:22px;height:22px}
+.issues li.error::before{content:"✕";background:var(--crit-soft);color:var(--crit)}
+.issues li.warn::before{content:"!";background:var(--warn-soft);color:var(--warn)}
+.issues li.info::before{content:"i";background:var(--accent-soft);color:var(--accent-ink)}
+.issues li.ok::before{content:"✓";background:var(--good-soft);color:var(--good)}
+.joinflow{display:flex;align-items:stretch;gap:12px;flex-wrap:wrap}
+.jbox{flex:1;min-width:190px;border:1px solid var(--line);border-radius:10px;padding:12px 16px;background:#fbfcfd}
+.jbox .n{font-size:1.5rem;font-weight:700}
+.jarrow{display:flex;align-items:center;color:var(--ink3);font-size:1.6rem}
+.jbox.merged{background:var(--accent-soft);border-color:#9cc2ee}
+.chart{width:100%;display:block}
+.chart text{font-family:inherit}
+.legend{display:flex;gap:20px;flex-wrap:wrap;font-size:.9rem;color:var(--ink2);margin:4px 0 8px}
+.legend i{display:inline-block;width:14px;height:14px;border-radius:3px;margin-right:6px;vertical-align:-2px}
+.legend i.line{height:3px;border-radius:2px;vertical-align:4px;width:22px}
+.legend i.dash{height:0;border-top:2px dashed;width:22px;vertical-align:4px;border-radius:0}
+.legend i.dot{border-radius:50%}
+.placeholder{text-align:center;padding:70px 20px;color:var(--ink2)}
+.placeholder .big{font-size:1.3rem;color:var(--ink);margin-bottom:14px}
+.headline{display:flex;gap:18px;align-items:flex-start;background:var(--surface);border:1px solid var(--line);border-left:6px solid var(--accent);border-radius:12px;padding:18px 24px;margin-bottom:18px}
+.headline .lab{color:var(--ink2);font-size:.95rem}
+.headline .ttl{font-size:1.55rem;font-weight:700;color:var(--accent-ink)}
+.headline .note{color:var(--ink2);font-size:.92rem;margin-top:4px}
+.alert{border:1px solid var(--warn-line);background:var(--warn-soft);border-radius:12px;padding:16px 22px;margin-bottom:18px}
+.alert h3{margin:0 0 6px;color:var(--warn);font-size:1.1rem}
+.alert p{margin:6px 0}
+.sus{display:grid;grid-template-columns:70px 1fr auto;gap:18px;align-items:center;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:16px 22px;margin-bottom:12px;cursor:pointer;transition:border-color .15s, box-shadow .15s}
+.sus:hover{border-color:var(--accent);box-shadow:0 2px 10px rgba(31,111,209,.12)}
+.sus .rk{font-size:1.9rem;font-weight:800;color:var(--ink3);text-align:center}
+.sus.first .rk{color:var(--accent)}
+.sus .nm{font-size:1.25rem;font-weight:700}
+.sus .ev{display:flex;gap:26px;flex-wrap:wrap;margin-top:6px;font-size:.95rem;color:var(--ink2)}
+.sus .ev b{color:var(--ink);font-variant-numeric:tabular-nums}
+.sus .bar{height:8px;background:var(--line2);border-radius:4px;margin-top:10px;overflow:hidden;max-width:560px}
+.sus .bar span{display:block;height:100%;background:var(--accent);border-radius:4px}
+.sus .go{color:var(--accent-ink);font-weight:600;font-size:.95rem;white-space:nowrap}
+details.more{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:14px 22px;margin-bottom:18px}
+details.more summary{cursor:pointer;font-weight:600;color:var(--ink2)}
+.modal-bg{position:fixed;inset:0;background:rgba(15,23,35,.45);display:none;z-index:50;overflow:auto;padding:30px 20px}
+.modal-bg.on{display:block}
+.modal{background:var(--bg);max-width:1280px;margin:0 auto;border-radius:14px;box-shadow:0 20px 60px rgba(0,0,0,.3)}
+.modal .mh{display:flex;align-items:center;gap:16px;padding:18px 26px;background:var(--surface);border-bottom:1px solid var(--line);border-radius:14px 14px 0 0;position:sticky;top:-30px;z-index:2}
+.modal .mh h2{margin:0;font-size:1.45rem}
+.modal .mb{padding:22px 26px}
+.x{border:none;background:var(--line2);width:40px;height:40px;border-radius:50%;font-size:1.3rem;color:var(--ink2)}
+.d8 .sec{margin-bottom:18px}
+.d8 h3{font-size:1.15rem;margin:0 0 8px;padding-bottom:6px;border-bottom:1px solid var(--line)}
+.d8 ul{list-style:none;padding:0;margin:0}
+.d8 li{padding:5px 0;display:flex;gap:10px;align-items:baseline}
+.d8 li .tag{flex:none}
+.tip{position:fixed;pointer-events:none;background:#16202c;color:#fff;font-size:.85rem;padding:8px 12px;border-radius:8px;z-index:100;display:none;max-width:360px;line-height:1.5;box-shadow:0 4px 16px rgba(0,0,0,.25)}
+.drop{border:2px dashed #b8c1cc;border-radius:12px;padding:28px;text-align:center;color:var(--ink2);background:#fbfcfd}
+.drop.over{border-color:var(--accent);background:var(--accent-soft)}
+.steps{list-style:none;padding:0;margin:18px auto;max-width:520px;text-align:left}
+.steps li{padding:8px 0;font-size:1.05rem;color:var(--ink3)}
+.steps li.done{color:var(--ink)}
+.steps li.done::before{content:"✓ ";color:var(--good);font-weight:700}
+.steps li.run::before{content:"… ";color:var(--accent)}
+.verdict{font-size:1.4rem;font-weight:700;padding:14px 18px;border-radius:10px;margin:12px 0}
+.verdict.hit{background:var(--good-soft);color:var(--good)}
+.verdict.tied{background:var(--warn-soft);color:var(--warn)}
+.verdict.miss{background:var(--crit-soft);color:var(--crit)}
+.foot{color:var(--ink3);font-size:.82rem;margin-top:30px;text-align:center}
+@media print{
+  body.print-8d .app > *:not(.print-area){display:none !important}
+  body.print-8d .print-area{display:block !important}
+  body.print-8d section.pane{display:none !important}
+  body.print-8d #pane-8d{display:block !important}
+  body.print-8d #pane-8d .noprint{display:none !important}
+  body.print-8d .card{border:none;padding:0}
+}
+
+/* ===== 通用补充：自适应图表、焦点、提示条 ===== */
+:root{color-scheme:light}
+*{min-width:0}
+body{overflow-x:clip}
+body.noscroll{overflow:hidden}
+.cs{width:100%;min-height:40px}
+svg.chart{display:block;max-width:100%;height:auto}
+.btn{min-height:44px}
+.btn:focus-visible,nav.tabs button:focus-visible,.sus:focus-visible,.x:focus-visible{outline:3px solid #8bb8ef;outline-offset:2px}
+.btnrow{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px}
+#expText{width:100%;height:46vh;font:14px/1.5 Consolas,"Courier New",monospace;border:1px solid var(--line);border-radius:8px;padding:10px;resize:vertical;background:#fbfcfd;color:var(--ink)}
+.flist{list-style:none;margin:0;padding:0}
+.flist li{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid var(--line2);flex-wrap:wrap}
+.flist .btnrow{margin-top:0}
+#toast{position:fixed;left:50%;bottom:28px;transform:translateX(-50%);background:#16202c;color:#fff;padding:12px 20px;border-radius:10px;font-size:.95rem;opacity:0;pointer-events:none;transition:opacity .2s;z-index:120;max-width:90vw;text-align:center}
+#toast.on{opacity:1}
+.tip{max-width:min(360px,calc(100vw - 16px))}
+@media (prefers-reduced-motion:reduce){#toast,.sus{transition:none}}
+
+/* ===== 手机 ===== */
+@media (max-width:640px){
+  :root{font-size:17px}
+  .app{padding:0 14px 40px}
+  header.top{padding:14px 0 10px;gap:8px}
+  header.top h1{font-size:1.5rem;line-height:1.2}
+  header.top .sub{font-size:.88rem}
+  #srcBadge{width:100%}
+  .badge-sim,.badge-imp{font-size:.9rem;padding:4px 12px}
+  .toolbar{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;padding:12px}
+  .toolbar .sep,.toolbar .spacer{display:none}
+  .toolbar .btn{justify-content:center;min-height:52px;font-size:1rem;padding:8px 10px;text-align:center;line-height:1.3}
+  .toolbar .btn.primary{grid-column:1/-1;font-size:1.2rem;min-height:58px}
+  .scen{grid-column:1/-1;text-align:center;font-size:.88rem}
+  nav.tabs{position:sticky;top:0;z-index:20;background:var(--bg);flex-wrap:nowrap;overflow-x:auto;margin:12px -14px 0;padding:0 6px;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+  nav.tabs::-webkit-scrollbar{display:none}
+  nav.tabs button{flex:none;padding:12px 12px;min-height:52px;font-size:1rem;white-space:nowrap}
+  nav.tabs button .no{width:24px;height:24px;margin-right:6px}
+  section.pane{padding-top:14px}
+  .card{padding:16px 14px;border-radius:10px;margin-bottom:14px}
+  .card h2{font-size:1.2rem;line-height:1.35}
+  .card h3{font-size:1.05rem;line-height:1.4}
+  .kpis{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-bottom:14px}
+  .kpi{padding:12px 14px}
+  .kpi .l{font-size:.88rem;line-height:1.35}
+  .kpi .v{font-size:1.6rem}
+  .kpi .s{font-size:.82rem}
+  .joinflow{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+  .jarrow{display:none}
+  .jbox{min-width:0;padding:10px 12px}
+  .jbox.merged{grid-column:1/-1}
+  .headline{padding:14px 16px;border-left-width:5px;margin-bottom:14px}
+  .headline .ttl{font-size:1.35rem;line-height:1.3}
+  .headline .note{font-size:.9rem}
+  .alert{padding:14px 16px}
+  .sus{grid-template-columns:36px minmax(0,1fr);gap:10px;padding:14px 14px 0;margin-bottom:12px}
+  .sus .rk{font-size:1.5rem;align-self:start;line-height:1.3}
+  .sus .nm{font-size:1.12rem;line-height:1.4}
+  .sus .ev{display:grid;gap:4px;font-size:.95rem}
+  .sus .bar{margin-top:8px}
+  .sus .go{grid-column:1/-1;text-align:center;padding:12px;border-top:1px solid var(--line2);margin:0 -14px}
+  details.more{padding:12px 14px}
+  details.more summary{padding:6px 0;line-height:1.45}
+  table.t{font-size:.88rem}
+  table.t th,table.t td{padding:8px}
+  .scroll{max-height:62vh}
+  .modal-bg{padding:0}
+  .modal{border-radius:0;min-height:100%;max-width:none}
+  .modal .mh{top:0;border-radius:0;padding:10px 14px;gap:10px}
+  .modal .mh h2{font-size:1.15rem;line-height:1.3}
+  .modal .mb{padding:14px}
+  .x{width:46px;height:46px;flex:none}
+  .legend{gap:6px 14px;font-size:.85rem}
+  .d8 li{display:block;padding:7px 0;line-height:1.55}
+  .d8 li .tag{margin-bottom:2px}
+  .placeholder{padding:40px 10px}
+  .placeholder .big{font-size:1.15rem}
+  .drop{padding:18px 12px}
+  .verdict{font-size:1.15rem}
+  .foot{padding:0 6px}
+}
+
+.short{display:none}
+.kpi .v{white-space:nowrap}
+@media (max-width:640px){.short{display:inline}.full{display:none}.kpi.wide{grid-column:1/-1}}
+.sus .tag,.alert .tag{white-space:normal;line-height:1.45;display:inline-block;margin:2px 4px 2px 0}
+
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="top">
+    <div>
+      <h1>电芯不良异常追溯</h1>
+      <div class="sub">四表自动合并 · 异常期识别 · 可疑因素排序 · 隔离清单 · 8D 初稿</div>
+    </div>
+    <div class="spacer"></div>
+    <div id="srcBadge"></div>
+  </header>
+
+  <div class="toolbar">
+    <button class="btn primary" id="btnAnalyze">▶ 一键分析</button>
+    <span class="sep"></span>
+    <button class="btn" id="btnShuffle">🎲 <span class="full">随机换一个隐藏原因</span><span class="short">换隐藏原因</span></button>
+    <button class="btn" id="btnReveal">🔍 揭晓答案</button>
+    <span class="sep"></span>
+    <button class="btn" id="btnImport">📂 <span class="full">导入我的 CSV</span><span class="short">导入 CSV</span></button>
+    <button class="btn ghost" id="btnTemplates">下载模板</button>
+    <button class="btn ghost" id="btnExport">导出当前数据</button>
+    <span class="spacer"></span>
+    <span class="scen" id="scenInfo"></span>
+  </div>
+
+  <nav class="tabs" id="tabs">
+    <button data-tab="overview" class="on"><span class="no">1</span>数据合并</button>
+    <button data-tab="trend"><span class="no">2</span>不良率趋势</button>
+    <button data-tab="suspects"><span class="no">3</span>可疑因素</button>
+    <button data-tab="isolation"><span class="no">4</span>建议隔离批次</button>
+    <button data-tab="8d"><span class="no">5</span>8D 报告初稿</button>
+  </nav>
+
+  <main class="print-area">
+    <section class="pane on" id="pane-overview"></section>
+    <section class="pane" id="pane-trend"></section>
+    <section class="pane" id="pane-suspects"></section>
+    <section class="pane" id="pane-isolation"></section>
+    <section class="pane" id="pane-8d"></section>
+  </main>
+  <div class="foot">本工具在浏览器本地运行，不联网、不上传数据。统计结论只表示"可疑程度"，根本原因须经现场验证确认。</div>
+</div>
+
+<div class="modal-bg" id="modalBg"><div class="modal" id="modal"></div></div>
+<div class="tip" id="tip"></div>
+<input type="file" id="fileInput" accept=".csv,.txt,text/csv" multiple style="display:none">
+
+<script>
+/* ===================== 核心计算（不访问界面，不访问隐藏答案） ===================== */
+const Core = (() => {
+'use strict';
+
+/* ---------- 随机数 ---------- */
+function mulberry32(a) {
+  return function () {
+    a |= 0; a = a + 0x6D2B79F5 | 0;
+    let t = Math.imul(a ^ a >>> 15, 1 | a);
+    t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+    return ((t ^ t >>> 14) >>> 0) / 4294967296;
+  };
+}
+function makeRng(seed) {
+  const r = mulberry32(seed >>> 0);
+  const R = {
+    u: r,
+    int: (a, b) => a + Math.floor(r() * (b - a + 1)),
+    uni: (a, b) => a + (b - a) * r(),
+    pick: arr => arr[Math.floor(r() * arr.length)],
+    norm: (m = 0, s = 1) => { let u = 0; while (u === 0) u = r(); const v = r(); return m + s * Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v); },
+    binom: (n, p) => { let k = 0; for (let i = 0; i < n; i++) if (r() < p) k++; return k; },
+    weighted: (items, w) => { let s = 0; for (const x of w) s += x; let t = r() * s; for (let i = 0; i < items.length; i++) { t -= w[i]; if (t <= 0) return items[i]; } return items[items.length - 1]; }
+  };
+  return R;
+}
+
+/* ---------- 表结构 ---------- */
+const SCHEMA = {
+  production: { name: '生产记录', cols: [['batch', '批次号'], ['date', '日期'], ['shift', '班次'], ['coater', '涂布机台'], ['winder', '卷绕机台'], ['filler', '注液机台']] },
+  process:    { name: '工艺参数', cols: [['batch', '批次号'], ['density', '涂布面密度'], ['thickness', '辊压厚度'], ['injVol', '注液量'], ['formTemp', '化成温度']] },
+  material:   { name: '来料记录', cols: [['batch', '批次号'], ['sepLot', '隔膜供应商批次'], ['elecLot', '电解液批次']] },
+  inspection: { name: '检验结果', cols: [['batch', '批次号'], ['inspected', '检验数'], ['defects', '不良数'], ['defectType', '主要不良类型']] }
+};
+const TABLE_KEYS = ['production', 'process', 'material', 'inspection'];
+const ALIASES = {
+  batch: ['批次号', '批次', '批号', '电芯批次', '生产批次', 'batch', 'batchid', 'batchno', 'lot', 'lotno'],
+  date: ['日期', '生产日期', 'date'],
+  shift: ['班次', '班别', 'shift'],
+  coater: ['涂布机台', '涂布机', '涂布设备'],
+  winder: ['卷绕机台', '卷绕机', '卷绕设备'],
+  filler: ['注液机台', '注液机', '注液设备'],
+  density: ['涂布面密度', '面密度'],
+  thickness: ['辊压厚度', '极片厚度', '辊压后厚度'],
+  injVol: ['注液量'],
+  formTemp: ['化成温度'],
+  sepLot: ['隔膜供应商批次', '隔膜批次', '隔膜批号'],
+  elecLot: ['电解液批次', '电解液批号'],
+  inspected: ['检验数', '检验数量', '投入数', '检测数'],
+  defects: ['不良数', '不良数量', '不良品数'],
+  defectType: ['主要不良类型', '不良类型', '主要不良']
+};
+const FIELD_LABEL = {};
+for (const t of TABLE_KEYS) for (const [k, l] of SCHEMA[t].cols) FIELD_LABEL[k] = l;
+const FIELD_TABLE = {};
+for (const t of TABLE_KEYS) for (const [k] of SCHEMA[t].cols) if (k !== 'batch') FIELD_TABLE[k] = t;
+const NUM_FIELDS = new Set(['density', 'thickness', 'injVol', 'formTemp', 'inspected', 'defects']);
+
+const CAT_FACTORS = [
+  { field: 'shift', label: '班次', kind: 'shift' },
+  { field: 'coater', label: '涂布机台', kind: 'machine' },
+  { field: 'winder', label: '卷绕机台', kind: 'machine' },
+  { field: 'filler', label: '注液机台', kind: 'machine' },
+  { field: 'sepLot', label: '隔膜批次', kind: 'lot' },
+  { field: 'elecLot', label: '电解液批次', kind: 'lot' }
+];
+const NUM_FACTORS = [
+  { field: 'density', label: '涂布面密度', unit: 'mg/cm²', dp: 2 },
+  { field: 'thickness', label: '辊压厚度', unit: 'μm', dp: 1 },
+  { field: 'injVol', label: '注液量', unit: 'g', dp: 3 },
+  { field: 'formTemp', label: '化成温度', unit: '°C', dp: 1 }
+];
+
+/* ---------- 日期 ---------- */
+function fmtDate(d) { return d.getUTCFullYear() + '-' + String(d.getUTCMonth() + 1).padStart(2, '0') + '-' + String(d.getUTCDate()).padStart(2, '0'); }
+function parseDate(s) {
+  if (s == null) return null;
+  s = String(s).trim();
+  if (!s) return null;
+  let m = s.match(/^(\d{4})[-\/.年](\d{1,2})[-\/.月](\d{1,2})日?(?:[ T].*)?$/);
+  if (!m) { const m2 = s.match(/^(\d{4})(\d{2})(\d{2})$/); if (m2) m = m2; }
+  if (m) {
+    const y = +m[1], mo = +m[2], d = +m[3];
+    if (mo < 1 || mo > 12 || d < 1 || d > 31) return null;
+    const dt = new Date(Date.UTC(y, mo - 1, d));
+    if (dt.getUTCMonth() !== mo - 1) return null;
+    return fmtDate(dt);
+  }
+  if (/^\d{5}(\.\d+)?$/.test(s)) { // Excel 序列日期
+    const n = Math.floor(+s); if (n < 20000 || n > 80000) return null;
+    return fmtDate(new Date(Date.UTC(1899, 11, 30) + n * 86400000));
+  }
+  return null;
+}
+
+/* ---------- 模拟数据生成 ---------- */
+const SHIFTS = ['早班', '中班', '夜班'];
+const COATERS = ['TB-01', 'TB-02', 'TB-03', 'TB-04'];
+const WINDERS = ['JR-01', 'JR-02', 'JR-03', 'JR-04', 'JR-05'];
+const FILLERS = ['ZY-01', 'ZY-02', 'ZY-03', 'ZY-04'];
+const BASE_TYPES = ['容量偏低', '内阻偏高', '自放电偏大', '电压异常', '外观不良', '短路'];
+const BASE_TYPE_W = [0.24, 0.20, 0.20, 0.10, 0.16, 0.10];
+const SCENARIO_TYPES = ['filler', 'separator', 'shiftTemp', 'coater', 'electrolyte', 'winder'];
+
+function cutLots(N, minLen, maxLen, R, forced) {
+  // 返回每个批次序号对应的批次段编号；forced=[start,endExclusive] 强制成为一个完整段
+  const starts = [0]; let i = 0;
+  while (true) { i += R.int(minLen, maxLen); if (i >= N) break; starts.push(i); }
+  let s = new Set(starts);
+  if (forced) {
+    const [a, b] = forced;
+    for (const x of [...s]) if (x > a && x < b) s.delete(x);
+    s.add(a); if (b < N) s.add(b);
+    // 去除过短的相邻段（<4）以保持真实，但不能动 forced 边界
+    const arr = [...s].sort((x, y) => x - y);
+    const keep = [arr[0]];
+    for (let k = 1; k < arr.length; k++) {
+      const x = arr[k];
+      if (x - keep[keep.length - 1] < 4 && x !== a && x !== b && keep[keep.length - 1] !== a) continue;
+      keep.push(x);
+    }
+    s = new Set(keep);
+  }
+  const arr = [...s].sort((x, y) => x - y);
+  const seg = new Array(N); let g = -1;
+  for (let k = 0; k < N; k++) { if (s.has(k)) g++; seg[k] = g; }
+  return { seg, starts: arr };
+}
+
+function generate(seed) {
+  const R = makeRng(seed);
+  const DAYS = 50, PER_SHIFT = 2, PER_DAY = 6, N = DAYS * PER_DAY;
+  const start = Date.UTC(2026, 9, 15);
+  const batches = [];
+  for (let d = 0; d < DAYS; d++) {
+    const dt = new Date(start + d * 86400000);
+    const date = fmtDate(dt);
+    const yymmdd = date.slice(2).replace(/-/g, '');
+    for (let s = 0; s < 3; s++) for (let k = 0; k < PER_SHIFT; k++) {
+      batches.push({ idx: batches.length, day: d, date, shift: SHIFTS[s], batch: 'LB' + yymmdd + '-' + String(s * PER_SHIFT + k + 1).padStart(2, '0'),
+        coater: R.pick(COATERS), winder: R.pick(WINDERS), filler: R.pick(FILLERS) });
+    }
+  }
+
+  // ---- 选择隐藏原因 ----
+  const type = R.pick(SCENARIO_TYPES);
+  const truth = { type, keys: [], confoundWith: null };
+  let onsetIdx, onsetDay;
+  let sepCut, elecCut;
+  if (type === 'separator' || type === 'electrolyte') {
+    // 先生成本物料批次段，挑一个起点落在第 18~40 天的段
+    const own = cutLots(N, 12, 24, R);
+    const cand = [];
+    for (let g = 0; g < own.starts.length; g++) {
+      const a = own.starts[g], b = g + 1 < own.starts.length ? own.starts[g + 1] : N;
+      if (a >= 18 * PER_DAY && a <= 40 * PER_DAY && b - a >= 10) cand.push([a, b]);
+    }
+    const [a, b] = cand.length ? R.pick(cand) : [26 * PER_DAY, 26 * PER_DAY + 16];
+    const confound = R.u() < 0.35;
+    const ownCut = cutLots(N, 12, 24, R, [a, b]);
+    const otherCut = cutLots(N, 14, 28, R, confound ? [a, b] : null);
+    if (type === 'separator') { sepCut = ownCut; elecCut = otherCut; } else { elecCut = ownCut; sepCut = otherCut; }
+    onsetIdx = a; onsetDay = batches[a].day;
+    truth.range = [a, b];
+    truth.confound = confound;
+  } else {
+    onsetDay = R.int(20, 40); onsetIdx = onsetDay * PER_DAY;
+    sepCut = cutLots(N, 12, 24, R); elecCut = cutLots(N, 14, 28, R);
+  }
+  // 物料批次编号
+  const sepSup = []; for (let g = 0; g < 100; g++) sepSup.push(R.u() < 0.6 ? 'A' : 'B');
+  const sepBase = R.int(20, 60), elecBase = R.int(100, 300);
+  for (const b of batches) {
+    const sg = sepCut.seg[b.idx], eg = elecCut.seg[b.idx];
+    b.sepLot = 'GM-' + sepSup[sg] + '-' + String(sepBase + sg).padStart(3, '0');
+    b.elecLot = 'DJY-' + String(elecBase + eg);
+  }
+
+  // 机台工艺偏置（真实存在但与不良无关的小差异）
+  const coaterOff = {}; COATERS.forEach(c => coaterOff[c] = R.norm(0, 0.03));
+  const fillerOff = {}; FILLERS.forEach(f => fillerOff[f] = R.norm(0, 0.008));
+  // 干扰项 1：某台设备基线不良略高（×1.15~1.3，全程）
+  const distractPool = [...COATERS.map(x => ['coater', x]), ...WINDERS.map(x => ['winder', x]), ...FILLERS.map(x => ['filler', x])];
+  const distract = R.pick(distractPool); const distractMult = R.uni(1.15, 1.3);
+  // 干扰项 2：一次与不良无关的辊压厚度调整
+  const thickStepDay = R.u() < 0.6 ? R.int(10, 45) : -1; const thickStep = R.uni(1.0, 1.6) * (R.u() < 0.5 ? 1 : -1);
+
+  // 场景参数
+  const sc = {};
+  if (type === 'filler') { sc.level = R.pick(FILLERS); sc.D = R.uni(0.08, 0.16); sc.ramp = R.int(5, 12); sc.s = R.uni(2.5, 5); sc.types = ['容量偏低', '内阻偏高']; truth.keys = [{ field: 'filler', level: sc.level }, { field: 'injVol' }]; }
+  if (type === 'shiftTemp') { sc.level = R.pick(SHIFTS); sc.D = R.uni(2.0, 4.0); sc.s = R.uni(1.5, 3.5); sc.types = ['自放电偏大', '容量偏低']; truth.keys = [{ field: 'shift', level: sc.level }, { field: 'formTemp' }]; }
+  if (type === 'coater') { sc.level = R.pick(COATERS); sc.D = R.uni(0.25, 0.5); sc.s = R.uni(2.5, 5); sc.types = ['容量偏低']; truth.keys = [{ field: 'coater', level: sc.level }, { field: 'density' }]; }
+  if (type === 'winder') { sc.level = R.pick(WINDERS); sc.s = R.uni(3, 6); sc.types = ['短路', '电压异常']; truth.keys = [{ field: 'winder', level: sc.level }]; }
+  if (type === 'separator') { sc.level = batches[onsetIdx].sepLot; sc.s = R.uni(1.5, 4); sc.types = ['自放电偏大', '短路']; truth.keys = [{ field: 'sepLot', level: sc.level }]; }
+  if (type === 'electrolyte') { sc.level = batches[onsetIdx].elecLot; sc.s = R.uni(1.5, 4); sc.types = ['内阻偏高', '容量偏低']; truth.keys = [{ field: 'elecLot', level: sc.level }]; }
+  if (truth.confound) {
+    truth.confoundWith = type === 'separator' ? { field: 'elecLot', level: batches[onsetIdx].elecLot } : { field: 'sepLot', level: batches[onsetIdx].sepLot };
+  }
+
+  const affected = [];
+  for (const b of batches) {
+    let mult = 1;
+    b.density = 18.00 + coaterOff[b.coater] + R.norm(0, 0.12);
+    b.thickness = 118.0 + R.norm(0, 0.8) + (thickStepDay >= 0 && b.day >= thickStepDay ? thickStep : 0);
+    b.injVol = 5.200 + fillerOff[b.filler] + R.norm(0, 0.025);
+    b.formTemp = 45.0 + R.norm(0, 0.5);
+    const after = b.idx >= onsetIdx;
+    if (type === 'filler' && after && b.filler === sc.level) {
+      const drift = sc.D * Math.min(1, (b.day - onsetDay + 1) / sc.ramp);
+      b.injVol -= drift; mult = 1 + sc.s * Math.min(1.6, drift / 0.10);
+    }
+    if (type === 'shiftTemp' && after && b.shift === sc.level) {
+      const dT = Math.max(0, sc.D * R.uni(0.7, 1.15)); b.formTemp += dT; mult = 1 + sc.s * dT / 3;
+    }
+    if (type === 'coater' && after && b.coater === sc.level) {
+      const dd = Math.max(0, sc.D + R.norm(0, 0.05)); b.density -= dd; mult = 1 + sc.s * dd / 0.4;
+    }
+    if (type === 'winder' && after && b.winder === sc.level) mult = 1 + sc.s * R.uni(0.8, 1.2);
+    if (type === 'separator' && b.sepLot === sc.level) mult = 1 + sc.s * R.uni(0.8, 1.2);
+    if (type === 'electrolyte' && b.elecLot === sc.level) mult = 1 + sc.s * R.uni(0.8, 1.2);
+    let p = 0.0035 * Math.exp(R.norm(0, 0.18));
+    if (b[distract[0]] === distract[1]) p *= distractMult;
+    p *= mult;
+    b.inspected = R.int(1800, 2400);
+    b.defects = R.binom(b.inspected, Math.min(p, 0.5));
+    // 主要不良类型
+    const counts = {}; const ex = (mult - 1) / mult;
+    for (let k = 0; k < b.defects; k++) {
+      const t = R.u() < ex ? R.pick(sc.types) : R.weighted(BASE_TYPES, BASE_TYPE_W);
+      counts[t] = (counts[t] || 0) + 1;
+    }
+    let best = '', bc = 0; for (const t in counts) if (counts[t] > bc) { bc = counts[t]; best = t; }
+    b.defectType = best || '无';
+    if (mult > 1.05) affected.push(b.batch);
+  }
+
+  const r2 = (x, dp) => +x.toFixed(dp);
+  const tables = {
+    production: batches.map(b => ({ batch: b.batch, date: b.date, shift: b.shift, coater: b.coater, winder: b.winder, filler: b.filler })),
+    process: batches.map(b => ({ batch: b.batch, density: r2(b.density, 2), thickness: r2(b.thickness, 1), injVol: r2(b.injVol, 3), formTemp: r2(b.formTemp, 1) })),
+    material: batches.map(b => ({ batch: b.batch, sepLot: b.sepLot, elecLot: b.elecLot })),
+    inspection: batches.map(b => ({ batch: b.batch, inspected: b.inspected, defects: b.defects, defectType: b.defectType }))
+  };
+  // 不同系统导出的顺序本来就不一样：打乱后三张表的行序
+  for (const t of ['process', 'material', 'inspection']) {
+    const a = tables[t]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(R.u() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
+  }
+
+  const names = { filler: '注液机台', shift: '班次', coater: '涂布机台', winder: '卷绕机台', sepLot: '隔膜批次', elecLot: '电解液批次' };
+  let desc = '';
+  const onsetDate = batches[onsetIdx].date;
+  if (type === 'filler') desc = `注液机 ${sc.level} 自 ${onsetDate} 起注液量逐渐偏低（约 ${sc.ramp} 天内漂移至 −${sc.D.toFixed(3)} g），导致注液不足`;
+  if (type === 'shiftTemp') desc = `${sc.level}自 ${onsetDate} 起化成温度偏高（约 +${sc.D.toFixed(1)} °C）`;
+  if (type === 'coater') desc = `涂布机 ${sc.level} 自 ${onsetDate} 起面密度偏低（约 −${sc.D.toFixed(2)} mg/cm²）`;
+  if (type === 'winder') desc = `卷绕机 ${sc.level} 自 ${onsetDate} 起异常（例如极片对齐/毛刺问题，该参数不在 4 张表中，只能从机台维度看出来）`;
+  if (type === 'separator') desc = `隔膜批次 ${sc.level} 本身有质量问题（使用期 ${onsetDate} 起，共 ${truth.range[1] - truth.range[0]} 个批次）`;
+  if (type === 'electrolyte') desc = `电解液批次 ${sc.level} 本身有质量问题（使用期 ${onsetDate} 起，共 ${truth.range[1] - truth.range[0]} 个批次）`;
+  truth.description = desc;
+  truth.onsetDate = onsetDate;
+  truth.multiplier = sc.s;
+  truth.affected = affected;
+  truth.label = { filler: '注液机注液量漂移', shiftTemp: '某班次化成温度偏高', coater: '涂布机面密度偏低', winder: '卷绕机异常', separator: '隔膜批次问题', electrolyte: '电解液批次问题' }[type];
+  truth.distractor = `${names[distract[0]]} ${distract[1]} 全程基线不良率略高约 ${Math.round((distractMult - 1) * 100)}%` + (thickStepDay >= 0 ? `；第 ${thickStepDay + 1} 天起辊压厚度整体调整 ${thickStep > 0 ? '+' : ''}${thickStep.toFixed(1)} μm（与不良无关）` : '');
+  if (truth.confoundWith) truth.description += `；同时该段批次恰好全部使用 ${names[truth.confoundWith.field]} ${truth.confoundWith.level}（混淆设置，用来检验工具是否如实提示"无法区分"）`;
+  return { tables, truth };
+}
+
+/* ---------- CSV ---------- */
+function decodeBytes(buf) {
+  const u8 = new Uint8Array(buf);
+  try { return new TextDecoder('utf-8', { fatal: true }).decode(u8); }
+  catch (e) { try { return new TextDecoder('gbk').decode(u8); } catch (e2) { return new TextDecoder('utf-8').decode(u8); } }
+}
+function parseCSV(text) {
+  text = String(text || '').replace(/^﻿/, '');
+  const firstLine = text.split(/\r?\n/)[0] || '';
+  const delims = [',', '\t', ';', '，'];
+  let delim = ','; let best = -1;
+  for (const d of delims) { const c = firstLine.split(d).length - 1; if (c > best) { best = c; delim = d; } }
+  const rows = []; let row = [], cur = '', q = false;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (q) {
+      if (ch === '"') { if (text[i + 1] === '"') { cur += '"'; i++; } else q = false; }
+      else cur += ch;
+    } else if (ch === '"' && cur === '') q = true;
+    else if (ch === delim) { row.push(cur); cur = ''; }
+    else if (ch === '\n' || ch === '\r') {
+      if (ch === '\r' && text[i + 1] === '\n') i++;
+      row.push(cur); rows.push(row); row = []; cur = '';
+    } else cur += ch;
+  }
+  if (cur !== '' || row.length) { row.push(cur); rows.push(row); }
+  return rows.filter(r => r.some(c => String(c).trim() !== ''));
+}
+function normHeader(h) {
+  return String(h || '').replace(/^﻿/, '').replace(/[（(\[【].*?[)）\]】]/g, '').replace(/[\s_\-:：*#]/g, '').toLowerCase();
+}
+function matchField(h) {
+  const n = normHeader(h); if (!n) return null;
+  for (const f in ALIASES) if (ALIASES[f].some(a => normHeader(a) === n)) return f;
+  return null;
+}
+/* 读一个 CSV 文件：识别它包含哪些表的哪些列（一张宽表也能拆开） */
+function readCsvText(text, fileName) {
+  const rows = parseCSV(text);
+  const res = { fileName: fileName || '', ok: false, messages: [], parts: {}, unknownCols: [], rowCount: 0 };
+  if (!rows.length) { res.messages.push({ level: 'error', text: `${fileName}：文件是空的` }); return res; }
+  const header = rows[0];
+  const map = header.map(matchField);
+  header.forEach((h, i) => { if (!map[i] && String(h).trim()) res.unknownCols.push(String(h).trim()); });
+  const dupField = {}; map.forEach((f, i) => { if (f) { if (dupField[f] !== undefined) map[i] = null; else dupField[f] = i; } });
+  if (dupField.batch === undefined) {
+    res.messages.push({ level: 'error', text: `${fileName}：找不到"批次号"列，无法和其他表关联，此文件未导入。识别到的表头：${header.slice(0, 8).join('、')}` });
+    return res;
+  }
+  const body = rows.slice(1);
+  res.rowCount = body.length;
+  for (const t of TABLE_KEYS) {
+    const fields = SCHEMA[t].cols.map(c => c[0]).filter(f => f !== 'batch' && dupField[f] !== undefined);
+    if (!fields.length) continue;
+    const missing = SCHEMA[t].cols.map(c => c[0]).filter(f => f !== 'batch' && dupField[f] === undefined);
+    const data = body.map(r => { const o = { batch: r[dupField.batch] }; for (const f of fields) o[f] = r[dupField[f]]; return o; });
+    res.parts[t] = { rows: data, fields, missing };
+    if (missing.length) res.messages.push({ level: 'warn', text: `${fileName} → ${SCHEMA[t].name}：缺少列 ${missing.map(f => FIELD_LABEL[f]).join('、')}，相关分析会跳过` });
+  }
+  if (!Object.keys(res.parts).length) {
+    res.messages.push({ level: 'error', text: `${fileName}：除批次号外没有识别到任何已知列，请对照模板检查表头` });
+    return res;
+  }
+  if (res.unknownCols.length) res.messages.push({ level: 'info', text: `${fileName}：以下列不认识，已忽略：${res.unknownCols.slice(0, 6).join('、')}${res.unknownCols.length > 6 ? ' 等' : ''}` });
+  res.ok = true;
+  return res;
+}
+function toCSV(tableKey, rows) {
+  const cols = SCHEMA[tableKey].cols;
+  const esc = v => { const s = v == null ? '' : String(v); return /[",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
+  return '﻿' + [cols.map(c => c[1]).join(','), ...rows.map(r => cols.map(c => esc(r[c[0]])).join(','))].join('\r\n');
+}
+
+/* ---------- 合并 ---------- */
+function normBatch(v) { if (v == null) return ''; return String(v).replace(/[\s　]/g, '').replace(/[！-～]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0)).toUpperCase(); }
+function parseNum(v) {
+  if (v == null) return null; if (typeof v === 'number') return isFinite(v) ? v : null;
+  const s = String(v).replace(/[,\s]/g, '').replace(/[０-９]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0));
+  if (!s || /^(na|n\/a|null|none|-|—|\/|#n\/a)$/i.test(s)) return null;
+  if (!/^[-+]?(\d+\.?\d*|\.\d+)(e[-+]?\d+)?$/i.test(s)) return null;
+  const n = parseFloat(s); return isFinite(n) ? n : null;
+}
+function cleanText(v) { if (v == null) return null; const s = String(v).trim(); if (!s || /^(na|n\/a|null|none|-|—|\/|#n\/a)$/i.test(s)) return null; return s; }
+
+function mergeTables(tables) {
+  const issues = [];
+  const map = new Map();
+  const tableStats = {};
+  const present = {};
+  for (const t of TABLE_KEYS) {
+    const rows = (tables && tables[t]) || [];
+    const st = { rows: rows.length, blankId: 0, dup: 0, ids: new Set(), fieldsPresent: new Set() };
+    tableStats[t] = st;
+    if (!rows.length) continue;
+    present[t] = true;
+    for (const row of rows) {
+      const k = normBatch(row.batch);
+      if (!k) { st.blankId++; continue; }
+      if (st.ids.has(k)) { st.dup++; continue; }
+      st.ids.add(k);
+      let rec = map.get(k);
+      if (!rec) { rec = { key: k, batch: String(row.batch).trim(), src: {} }; map.set(k, rec); }
+      rec.src[t] = true;
+      for (const [f] of SCHEMA[t].cols) {
+        if (f === 'batch' || !(f in row)) continue;
+        st.fieldsPresent.add(f);
+        if (f === 'date') rec.date = parseDate(row.date);
+        else if (NUM_FIELDS.has(f)) rec[f] = parseNum(row[f]);
+        else rec[f] = cleanText(row[f]);
+        if (f !== 'date' && row[f] != null && String(row[f]).trim() !== '' && rec[f] == null) { rec._bad = rec._bad || []; rec._bad.push(f); }
+        if (f === 'date' && row.date != null && String(row.date).trim() !== '' && rec.date == null) { rec._bad = rec._bad || []; rec._bad.push('date'); }
+      }
+    }
+    if (st.blankId) issues.push({ level: 'warn', text: `${SCHEMA[t].name}：${st.blankId} 行批次号为空，已忽略` });
+    if (st.dup) issues.push({ level: 'warn', text: `${SCHEMA[t].name}：${st.dup} 行批次号重复，只保留第一次出现的那一行` });
+  }
+  if (!present.inspection) issues.push({ level: 'error', text: '缺少"检验结果"表（检验数、不良数），无法计算不良率' });
+  if (!present.production) issues.push({ level: 'warn', text: '缺少"生产记录"表：没有日期就画不了趋势，机台/班次也无法分析' });
+  if (!present.process) issues.push({ level: 'info', text: '未提供"工艺参数"表：工艺参数将不参与分析' });
+  if (!present.material) issues.push({ level: 'info', text: '未提供"来料记录"表：物料批次将不参与分析' });
+
+  // 批次号对不上
+  const all = [...map.values()];
+  const unmatched = {};
+  for (const t of TABLE_KEYS) {
+    if (!present[t]) continue;
+    const others = TABLE_KEYS.filter(o => o !== t && present[o]);
+    const miss = all.filter(r => !r.src[t] && others.some(o => r.src[o]));
+    unmatched[t] = miss.length;
+    if (miss.length) issues.push({ level: 'warn', text: `${miss.length} 个批次在其他表里有、在"${SCHEMA[t].name}"里找不到（例如 ${miss.slice(0, 3).map(r => r.batch).join('、')}）` });
+  }
+
+  // 有效性
+  const valid = []; const excluded = { noInspect: 0, badCount: 0, noDate: 0 };
+  const badCells = {};
+  for (const r of all) {
+    if (r._bad) for (const f of r._bad) badCells[f] = (badCells[f] || 0) + 1;
+    if (r.inspected == null || r.defects == null || !(r.inspected > 0)) { excluded.noInspect++; continue; }
+    if (r.defects < 0 || r.defects > r.inspected || Math.round(r.defects) !== r.defects) { excluded.badCount++; continue; }
+    if (present.production && !r.date) { excluded.noDate++; continue; }
+    valid.push(r);
+  }
+  for (const f in badCells) issues.push({ level: 'warn', text: `"${FIELD_LABEL[f]}"有 ${badCells[f]} 个值无法识别（不是有效${f === 'date' ? '日期' : '数字'}），按空值处理` });
+  if (excluded.noInspect) issues.push({ level: 'warn', text: `${excluded.noInspect} 个批次缺少检验数/不良数（或检验数为 0），不参与分析` });
+  if (excluded.badCount) issues.push({ level: 'warn', text: `${excluded.badCount} 个批次不良数不合理（负数、小数或大于检验数），不参与分析` });
+  if (excluded.noDate) issues.push({ level: 'warn', text: `${excluded.noDate} 个批次日期为空或无法识别，不参与分析` });
+
+  // 字段缺失统计
+  const fieldCoverage = {};
+  for (const f in FIELD_TABLE) {
+    const n = valid.filter(r => r[f] != null).length;
+    fieldCoverage[f] = { n, ratio: valid.length ? n / valid.length : 0, present: tableStats[FIELD_TABLE[f]].fieldsPresent.has(f) };
+  }
+  const order = new Map(); all.forEach((r, i) => order.set(r.key, i));
+  valid.sort((a, b) => (a.date || '').localeCompare(b.date || '') || order.get(a.key) - order.get(b.key));
+  return { all, valid, issues, tableStats, present, unmatched, excluded, fieldCoverage, hasDate: !!present.production && valid.some(r => r.date) };
+}
+
+/* ---------- 统计工具 ---------- */
+function median(a) { if (!a.length) return NaN; const s = [...a].sort((x, y) => x - y); const m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; }
+function mean(a) { let s = 0; for (const x of a) s += x; return a.length ? s / a.length : NaN; }
+function sd(a) { if (a.length < 2) return NaN; const m = mean(a); let s = 0; for (const x of a) s += (x - m) * (x - m); return Math.sqrt(s / (a.length - 1)); }
+function ranks(a) {
+  const idx = a.map((v, i) => [v, i]).sort((x, y) => x[0] - y[0]);
+  const r = new Array(a.length); const ties = [];
+  for (let i = 0; i < idx.length;) {
+    let j = i; while (j + 1 < idx.length && idx[j + 1][0] === idx[i][0]) j++;
+    const avg = (i + j) / 2 + 1; for (let k = i; k <= j; k++) r[idx[k][1]] = avg;
+    if (j > i) ties.push(j - i + 1); i = j + 1;
+  }
+  return { r, ties };
+}
+// log(erfc(x))，相对误差 < 1.2e-7（Numerical Recipes erfcc），x >= 0
+function logErfc(x) {
+  const t = 1 / (1 + 0.5 * x);
+  return Math.log(t) + (-x * x - 1.26551223 + t * (1.00002368 + t * (0.37409196 + t * (0.09678418 + t * (-0.18628806 + t * (0.27886807 + t * (-1.13520398 + t * (1.48851587 + t * (-0.82215223 + t * 0.17087277)))))))));
+}
+function normLogSf(z) { // log P(Z > z)
+  if (z >= 0) return logErfc(z / Math.SQRT2) - Math.LN2;
+  return Math.log(1 - Math.exp(logErfc(-z / Math.SQRT2) - Math.LN2));
+}
+function normSf(z) { return Math.exp(normLogSf(z)); }
+function mannWhitney(x, y) { // 单侧：x 是否偏大，返回 z
+  const n1 = x.length, n2 = y.length, N = n1 + n2;
+  const { r, ties } = ranks([...x, ...y]);
+  let R1 = 0; for (let i = 0; i < n1; i++) R1 += r[i];
+  const U = R1 - n1 * (n1 + 1) / 2, mu = n1 * n2 / 2;
+  let tc = 0; for (const t of ties) tc += t * t * t - t;
+  const v = n1 * n2 / 12 * ((N + 1) - tc / (N * (N - 1)));
+  if (v <= 0) return { z: 0, U };
+  return { z: (U - mu) / Math.sqrt(v), U, auc: U / (n1 * n2) };
+}
+function spearman(x, y) {
+  const rx = ranks(x).r, ry = ranks(y).r; const mx = mean(rx), my = mean(ry);
+  let sxy = 0, sxx = 0, syy = 0;
+  for (let i = 0; i < x.length; i++) { const a = rx[i] - mx, b = ry[i] - my; sxy += a * b; sxx += a * a; syy += b * b; }
+  return sxx && syy ? sxy / Math.sqrt(sxx * syy) : 0;
+}
+function bh(ps) {
+  const m = ps.length; const idx = ps.map((p, i) => [p, i]).sort((a, b) => a[0] - b[0]);
+  const q = new Array(m); let prev = 1;
+  for (let k = m - 1; k >= 0; k--) { const [p, i] = idx[k]; prev = Math.min(prev, p * m / (k + 1)); q[i] = prev; }
+  return q;
+}
+function pooled(set) { let d = 0, n = 0; for (const r of set) { d += r.defects; n += r.inspected; } return { d, n, rate: n ? d / n : NaN, count: set.length, abn: set.filter(r => r.abn).length }; }
+
+/* ---------- 主分析 ---------- */
+const CUSUM_K = 0.5, CUSUM_H = 5;
+
+function analyze(tables) {
+  const M = mergeTables(tables);
+  const out = { ok: false, merge: M, issues: M.issues };
+  if (!M.present.inspection) { out.error = '缺少检验结果表，无法分析。'; return out; }
+  const recs = M.valid;
+  if (recs.length < 15) { out.error = `有效批次只有 ${recs.length} 个（至少需要 15 个），请检查数据。`; return out; }
+
+  recs.forEach((r, i) => { r.i = i; r.p = r.defects / r.inspected; });
+  let p0 = median(recs.map(r => r.p));
+  const tot = pooled(recs);
+  if (!(p0 > 0)) p0 = tot.rate;
+  if (!(p0 > 0)) { out.error = '所有批次不良数都是 0，没有可分析的不良。'; return out; }
+  // Laney p' 控制图：用移动极差估计批次间过离散
+  const zs = recs.map(r => (r.p - p0) / Math.sqrt(p0 * (1 - p0) / r.inspected));
+  const mr = []; for (let i = 1; i < zs.length; i++) mr.push(Math.abs(zs[i] - zs[i - 1]));
+  const sigmaZ = Math.max(1, median(mr) / 0.954);
+  recs.forEach((r, i) => { r.z = zs[i]; r.ucl = p0 + 3 * sigmaZ * Math.sqrt(p0 * (1 - p0) / r.inspected); r.abn = r.p > r.ucl; });
+
+  // CUSUM 找异常起点（无日期时按记录顺序）
+  let S = 0, lastZero = -1, alarm = -1;
+  const cus = [];
+  // 取整段序列中 CUSUM 最高峰所在的那一段上升：起点 = 峰值之前最后一次归零处
+  // （比"第一次报警"更不容易被早期的偶发波动带偏）
+  let peak = -1, peakS = 0, peakStart = -1;
+  for (let i = 0; i < recs.length; i++) {
+    S = Math.max(0, S + zs[i] / sigmaZ - CUSUM_K); cus.push(S);
+    if (S === 0) lastZero = i;
+    if (S > CUSUM_H && alarm < 0) alarm = i;
+    if (S > peakS) { peakS = S; peak = i; peakStart = lastZero + 1; }
+  }
+  let onsetIdx = -1, onsetMethod = '';
+  if (alarm >= 0) { onsetIdx = peakStart; onsetMethod = 'CUSUM'; }
+  else {
+    const firstAbn = recs.findIndex((r, i) => r.abn && recs.slice(i, i + 12).filter(x => x.abn).length >= 2);
+    if (firstAbn >= 0) { onsetIdx = firstAbn; onsetMethod = '控制限'; }
+  }
+  let onsetDate = null;
+  if (onsetIdx >= 0 && M.hasDate) { onsetDate = recs[onsetIdx].date; onsetIdx = recs.findIndex(r => r.date === onsetDate); }
+
+  // 日趋势
+  const daily = [];
+  if (M.hasDate) {
+    const byDay = new Map();
+    for (const r of recs) { if (!byDay.has(r.date)) byDay.set(r.date, []); byDay.get(r.date).push(r); }
+    for (const [date, rs] of byDay) { const pl = pooled(rs); daily.push({ date, n: pl.n, d: pl.d, rate: pl.rate, batches: rs.length, abn: pl.abn }); }
+    daily.sort((a, b) => a.date.localeCompare(b.date));
+    const dz = daily.map(x => (x.rate - p0) / Math.sqrt(p0 * (1 - p0) / x.n));
+    const dmr = []; for (let i = 1; i < dz.length; i++) dmr.push(Math.abs(dz[i] - dz[i - 1]));
+    const sZd = Math.max(1, dmr.length ? median(dmr) / 0.954 : 1);
+    daily.forEach(x => { x.ucl = p0 + 3 * sZd * Math.sqrt(p0 * (1 - p0) / x.n); x.out = x.rate > x.ucl; });
+  }
+
+  // 分析窗口
+  let W = onsetIdx >= 0 ? recs.slice(onsetIdx) : recs.slice();
+  let windowNote = onsetIdx >= 0 ? '' : '未检测到明确的异常起点，使用全部批次进行对比';
+  if (W.length < 20) { W = recs.slice(Math.max(0, recs.length - 20)); windowNote = '异常期批次太少，已扩展为最近 20 个批次'; }
+  const base = onsetIdx > 0 ? recs.slice(0, onsetIdx) : [];
+  const Wset = new Set(W);
+  const preRate = base.length ? pooled(base).rate : NaN;
+  const winRate = pooled(W).rate;
+  const abnAll = recs.filter(r => r.abn);
+  const abnW = W.filter(r => r.abn);
+
+  // ---- 候选因素检验 ----
+  const cands = [];
+  const skipped = [];
+  for (const f of CAT_FACTORS) {
+    const cov = M.fieldCoverage[f.field];
+    if (!cov || cov.n < 10) { skipped.push(`${f.label}（${cov && cov.present ? '有效值太少' : '数据中没有此列'}）`); continue; }
+    const levels = new Map();
+    for (const r of W) { const v = r[f.field]; if (v == null) continue; if (!levels.has(v)) levels.set(v, []); levels.get(v).push(r); }
+    const known = W.filter(r => r[f.field] != null);
+    if (levels.size < 2) { skipped.push(`${f.label}（异常期内只有一个取值，无法对比）`); continue; }
+    for (const [lv, inL] of levels) {
+      const outL = known.filter(r => r[f.field] !== lv);
+      if (inL.length < 3 || outL.length < 3) continue;
+      const mw = mannWhitney(inL.map(r => r.p), outL.map(r => r.p));
+      const a = pooled(inL), b = pooled(outL);
+      cands.push({ key: f.field + '=' + lv, kind: 'cat', field: f.field, level: lv, label: `${f.label} ${lv}`, factorLabel: f.label, fkind: f.kind,
+        z: mw.z, logp: normLogSf(mw.z), inStat: a, outStat: b, ratio: a.rate / b.rate, diff: a.rate - b.rate,
+        coverage: abnW.length ? a.abn / abnW.length : 0, setW: inL, n: inL.length, nOut: outL.length, dirOk: a.rate > b.rate });
+    }
+  }
+  for (const f of NUM_FACTORS) {
+    const cov = M.fieldCoverage[f.field];
+    if (!cov || cov.n < 10) { skipped.push(`${f.label}（${cov && cov.present ? '有效值太少' : '数据中没有此列'}）`); continue; }
+    const xs = W.filter(r => r[f.field] != null);
+    if (xs.length < 12) { skipped.push(`${f.label}（异常期有效值不足 12 个）`); continue; }
+    const vals = xs.map(r => r[f.field]);
+    if (sd(vals) === 0) { skipped.push(`${f.label}（数值没有变化）`); continue; }
+    const rho = spearman(vals, xs.map(r => r.p));
+    const rc = Math.max(-0.9999, Math.min(0.9999, rho));
+    const z = Math.abs(Math.atanh(rc)) * Math.sqrt(xs.length - 3);
+    const dir = rho >= 0 ? 1 : -1;
+    const bvals = base.filter(r => r[f.field] != null).map(r => r[f.field]);
+    let bMean, bSd, limit, refNote;
+    if (bvals.length >= 10) { bMean = mean(bvals); bSd = sd(bvals); limit = bMean + dir * 2.5 * bSd; refNote = '异常前基线 均值±2.5σ'; }
+    else { const s = [...vals].sort((p, q) => p - q); limit = dir > 0 ? s[Math.floor(s.length * 0.75)] : s[Math.floor(s.length * 0.25)]; bMean = mean(vals); bSd = sd(vals); refNote = '异常期四分位'; }
+    const risky = xs.filter(r => dir > 0 ? r[f.field] > limit : r[f.field] < limit);
+    const safe = xs.filter(r => !(dir > 0 ? r[f.field] > limit : r[f.field] < limit));
+    const a = pooled(risky), b = pooled(safe);
+    const abnV = xs.filter(r => r.abn).map(r => r[f.field]), norV = xs.filter(r => !r.abn).map(r => r[f.field]);
+    cands.push({ key: f.field, kind: 'num', field: f.field, label: `${f.label}${dir > 0 ? '偏高' : '偏低'}`, factorLabel: f.label, unit: f.unit, dp: f.dp,
+      z, logp: normLogSf(z) + Math.LN2, rho, dir, bMean, bSd, limit, refNote, inStat: a, outStat: b, ratio: b.rate ? a.rate / b.rate : NaN, diff: a.rate - b.rate,
+      coverage: abnW.length ? a.abn / abnW.length : 0, setW: risky, n: risky.length, nOut: safe.length, nAll: xs.length,
+      abnMean: abnV.length ? mean(abnV) : NaN, norMean: norV.length ? mean(norV) : NaN, dirOk: risky.length >= 3 ? a.rate > b.rate : true });
+  }
+  // 多重比较校正（BH）
+  const q = bh(cands.map(c => Math.min(1, Math.exp(c.logp))));
+  cands.forEach((c, i) => {
+    c.p = Math.min(1, Math.exp(c.logp)); c.q = q[i];
+    c.sigLabel = c.q < 0.01 ? '高度显著' : c.q < 0.05 ? '显著' : c.q < 0.1 ? '边缘显著' : '不显著';
+    c.sig = c.q < 0.05 && c.z > 0 && c.dirOk && (c.kind === 'num' || c.ratio >= 1.2);
+    c.score = -c.logp / Math.LN10;
+  });
+  cands.sort((a, b) => b.score - a.score);
+  const sig = cands.filter(c => c.sig);
+
+  // ---- 合并"同一现象"：参数异常集中在某个机台/班次 ----
+  function linkStrength(cat, num) {
+    if (cat.fkind === 'lot') return null; // 物料批次与工艺参数的时间重合不代表因果，不合并
+    const xs = W.filter(r => r[num.field] != null && r[cat.field] != null);
+    const inV = xs.filter(r => r[cat.field] === cat.level).map(r => r[num.field]);
+    const outV = xs.filter(r => r[cat.field] !== cat.level).map(r => r[num.field]);
+    if (inV.length < 3 || outV.length < 3) return null;
+    const s = Math.sqrt(((inV.length - 1) * sd(inV) ** 2 + (outV.length - 1) * sd(outV) ** 2) / (inV.length + outV.length - 2));
+    const d = (mean(inV) - mean(outV)) / (s || 1);
+    const t = (mean(inV) - mean(outV)) / Math.sqrt(sd(inV) ** 2 / inV.length + sd(outV) ** 2 / outV.length || 1);
+    return { d, t, meanIn: mean(inV), meanOut: mean(outV), ok: Math.sign(d) === num.dir && Math.abs(d) >= 0.8 && Math.abs(t) >= 3 };
+  }
+  const groups = []; const used = new Set();
+  for (const c of sig) {
+    if (used.has(c.key)) continue;
+    used.add(c.key);
+    const g = { members: [c], primary: c, score: c.score, links: [] };
+    if (c.kind === 'cat') {
+      for (const o of sig) if (!used.has(o.key) && o.kind === 'num') { const L = linkStrength(c, o); if (L && L.ok) { g.members.push(o); g.links.push({ cat: c, num: o, ...L }); used.add(o.key); } }
+    } else {
+      const cat = sig.find(o => !used.has(o.key) && o.kind === 'cat' && (() => { const L = linkStrength(o, c); return L && L.ok; })());
+      if (cat) { const L = linkStrength(cat, c); g.members.push(cat); g.links.push({ cat, num: c, ...L }); used.add(cat.key); }
+    }
+    groups.push(g);
+  }
+  for (const g of groups) {
+    const cat = g.members.find(m => m.kind === 'cat'); const nums = g.members.filter(m => m.kind === 'num');
+    g.cat = cat || null; g.nums = nums;
+    g.title = cat ? cat.label + (nums.length ? '（' + nums.map(n => n.label).join('、') + '）' : '') : nums.map(n => n.label).join('、');
+    g.setW = cat ? cat.setW : nums[0].setW;
+    g.keys = g.members.map(m => ({ field: m.field, level: m.level }));
+  }
+
+  // ---- 混淆判断 ----
+  function pairCheck(A, B) {
+    const sa = new Set(A.setW), sb = new Set(B.setW);
+    const both = A.setW.filter(r => sb.has(r)), onlyA = A.setW.filter(r => !sb.has(r)), onlyB = B.setW.filter(r => !sa.has(r));
+    if (both.length < 3 || both.length < 0.5 * Math.min(sa.size, sb.size)) return null;
+    const sBoth = pooled(both), sA = pooled(onlyA), sB = pooled(onlyB);
+    if (!(sBoth.rate > p0 * 1.5)) return null;
+    const thr = p0 + 0.5 * (sBoth.rate - p0);
+    const ea = onlyA.length >= 3 ? sA.rate > thr : null;
+    const eb = onlyB.length >= 3 ? sB.rate > thr : null;
+    let verdict;
+    if (ea === null && eb === null) verdict = 'inseparable';
+    else if (ea === true && eb === true) verdict = 'both';
+    else if (ea === false && eb === false) verdict = 'interaction';
+    else if (ea === true || (ea === null && eb === false)) verdict = 'favorA';
+    else verdict = 'favorB';
+    return { A, B, both: sBoth, onlyA: sA, onlyB: sB, nBoth: both.length, nA: onlyA.length, nB: onlyB.length, verdict, weak: Math.max(ea !== null ? onlyA.length : 0, eb !== null ? onlyB.length : 0) < 4 };
+  }
+  // 若前列因素与第一名高度重叠，而分层数据更支持它，则调换（相当于分层分析）
+  if (groups.length > 1) {
+    for (let k = 1; k < Math.min(groups.length, 6); k++) {
+      const pc = pairCheck(groups[0], groups[k]);
+      if (pc && pc.verdict === 'favorB' && !pc.weak) { const g = groups.splice(k, 1)[0]; g.promoted = true; groups.unshift(g); break; }
+    }
+  }
+  const confounds = [];
+  const topN = Math.min(groups.length, 5);
+  for (let i = 0; i < topN; i++) for (let j = i + 1; j < topN; j++) {
+    const pc = pairCheck(groups[i], groups[j]); if (pc) confounds.push(pc);
+  }
+  groups.forEach((g, i) => { g.rank = i + 1; g.confounds = confounds.filter(c => c.A === g || c.B === g); });
+  const topUnclear = groups.length ? confounds.filter(c => (c.A === groups[0] || c.B === groups[0]) && ['inseparable', 'interaction', 'both'].includes(c.verdict)) : [];
+
+  // ---- 隔离清单 ----
+  const iso = new Map();
+  function addIso(r, reason, level) {
+    if (!iso.has(r.key)) iso.set(r.key, { rec: r, reasons: [], level: 0 });
+    const it = iso.get(r.key); if (!it.reasons.includes(reason)) it.reasons.push(reason); it.level = Math.max(it.level, level);
+  }
+  for (const r of recs) if (r.abn) addIso(r, '超控制限', 2);
+  const riskGroups = groups.length ? [groups[0], ...topUnclear.map(c => c.A === groups[0] ? c.B : c.A)] : [];
+  const onsetD = onsetDate;
+  for (const g of riskGroups) {
+    for (const m of g.members) {
+      if (m.kind === 'cat') {
+        const lotLike = m.fkind === 'lot';
+        for (const r of recs) if (r[m.field] === m.level && (lotLike || !onsetD || r.date >= onsetD || Wset.has(r))) addIso(r, `同${m.factorLabel} ${m.level}`, 1);
+      } else {
+        for (const r of recs) { const v = r[m.field]; if (v == null) continue; if ((m.dir > 0 ? v > m.limit : v < m.limit) && (Wset.has(r))) addIso(r, `${m.label}（超出${m.refNote}）`, 1); }
+      }
+    }
+  }
+  const isolation = [...iso.values()].sort((a, b) => b.level - a.level || a.rec.i - b.rec.i);
+
+  // 不良类型分布
+  function typeDist(set) { const c = {}; let n = 0; for (const r of set) { if (r.defectType && r.defectType !== '无') { c[r.defectType] = (c[r.defectType] || 0) + 1; n++; } } return { c, n }; }
+
+  Object.assign(out, {
+    ok: true, recs, p0, sigmaZ, tot, onsetIdx, onsetDate, onsetMethod, alarmIdx: alarm, cusum: cus, daily,
+    window: W, windowNote, base, preRate, winRate, abnAll, abnW, cands, sig, groups, confounds, topUnclear, isolation, skipped,
+    typeDist, typeAbn: typeDist(abnW), typeNor: typeDist(W.filter(r => !r.abn)), hasDate: M.hasDate
+  });
+  return out;
+}
+
+/* ---------- 验证实验建议 ---------- */
+function verifySuggestion(g) {
+  const s = [];
+  const c = g.cat; const nums = g.nums || [];
+  if (c && c.fkind === 'machine') {
+    s.push(`${c.label}：用同一批物料，在 ${c.level} 与另一台同型号机台各做一组小批量（建议各 ≥ 200 只），比较不良率；同时停机点检该机台`);
+  }
+  if (c && c.fkind === 'shift') s.push(`${c.level}：调取该班次的设备/工艺记录与交接班记录，安排固定设备、仅更换班次的对比生产`);
+  if (c && c.fkind === 'lot') s.push(`${c.label}：取留样做来料复检；用该批与合格批各做一组小批量（其他物料、机台相同），比较不良率`);
+  for (const n of nums) {
+    if (n.field === 'injVol') s.push(`注液量：对相关注液机做称重复核（注液前后称重），校准计量泵后复测`);
+    if (n.field === 'formTemp') s.push(`化成温度：用独立温度计实测化成柜各库位温度，核对温控记录与设定值`);
+    if (n.field === 'density') s.push(`面密度：对相关涂布机做在线/离线面密度复测，检查计量辊、浆料固含量`);
+    if (n.field === 'thickness') s.push(`辊压厚度：复测极片厚度与压实密度，核对辊压参数变更记录`);
+  }
+  return s;
+}
+function confoundExperiment(pc) {
+  const A = pc.A, B = pc.B;
+  const an = A.cat ? A.cat.label : A.title, bn = B.cat ? B.cat.label : B.title;
+  const both = A.cat && B.cat;
+  if (both && A.cat.fkind === 'lot' && B.cat.fkind === 'lot')
+    return `交叉组合试验：①${an} + 正常的另一种物料；②正常物料 + ${bn}；③两者都正常（对照）。三组其他条件相同，各做小批量，看不良跟着哪种物料走。并对两批物料留样复检。`;
+  return `分开试验：设法让"${an}"与"${bn}"不再同时出现（例如把物料投到其他机台、或机台换用其他批次物料），各做小批量比较，看不良跟着哪一个走。`;
+}
+
+/* ---------- 8D 初稿 ---------- */
+function pct(x, dp = 2) { return isFinite(x) ? (x * 100).toFixed(dp) + '%' : '—'; }
+function fmtP(p) { return p < 0.0001 ? 'p < 0.0001' : 'p = ' + (p < 0.001 ? p.toExponential(1) : p.toFixed(4)); }
+function make8D(A, meta) {
+  const D = 'data', P = 'pending', S = 'suggest';
+  const today = (meta && meta.today) || fmtDate(new Date());
+  const sec = [];
+  sec.push({ id: 'D0', title: '基本信息', items: [
+    { t: P, text: '产品型号：待现场确认' },
+    { t: D, text: `数据来源：${meta && meta.source || '—'}；有效批次 ${A.recs.length} 个` },
+    { t: D, text: `报告初稿生成日期：${today}（由分析工具自动生成，需人工审核）` }
+  ] });
+  sec.push({ id: 'D1', title: 'D1 成立小组', items: [
+    { t: P, text: '组长及成员：待现场确认' },
+    { t: S, text: '建议成员职能：质量、工艺、设备、生产（涉及来料时加入采购/供应商质量）' }
+  ] });
+  const tp = Object.entries(A.typeAbn.c).sort((a, b) => b[1] - a[1]);
+  const d2 = [
+    { t: D, text: `数据范围：${A.recs[0].date || '—'} 至 ${A.recs[A.recs.length - 1].date || '—'}，共 ${A.recs.length} 个批次，检验 ${A.tot.n.toLocaleString()} 只，不良 ${A.tot.d.toLocaleString()} 只` },
+    { t: D, text: `基线不良率（中位数）约 ${pct(A.p0)}` }
+  ];
+  if (A.onsetDate) d2.push({ t: D, text: `异常起始：${A.onsetDate}（${A.onsetMethod} 检测）。异常前不良率 ${pct(A.preRate)}，异常期 ${pct(A.winRate)}（${(A.winRate / A.preRate).toFixed(1)} 倍）` });
+  else d2.push({ t: D, text: `未检测到明确的异常起点。${A.windowNote}` });
+  d2.push({ t: D, text: `超出控制限的批次：${A.abnAll.length} 个（异常期内 ${A.abnW.length} 个）` });
+  if (tp.length) d2.push({ t: D, text: `超限批次的主要不良类型：${tp.slice(0, 3).map(([k, v]) => `${k} ${v} 批`).join('，')}` });
+  d2.push({ t: P, text: '客户影响、发现途径、失效样品照片/拆解结果：待现场确认' });
+  sec.push({ id: 'D2', title: 'D2 问题描述', items: d2 });
+  const iso = A.isolation;
+  sec.push({ id: 'D3', title: 'D3 临时围堵措施', items: [
+    { t: D, text: `建议隔离 ${iso.length} 个批次：超控制限 ${iso.filter(x => x.reasons.includes('超控制限')).length} 个，同风险条件 ${iso.filter(x => !x.reasons.includes('超控制限')).length} 个（清单见"建议隔离批次"页）` },
+    { t: S, text: groups0(A) ? `建议对最可疑条件（${A.groups[0].title}）暂停使用或加严检验，直到验证完成` : '未发现显著可疑因素，建议先对超限批次隔离复检' },
+    { t: P, text: '隔离执行情况、在途/客户端库存数量、复检结果：待现场确认' }
+  ] });
+  const d4 = [];
+  if (!A.groups.length) d4.push({ t: D, text: '在现有 4 张表的数据中，没有发现统计上显著的可疑因素。可能原因不在这些字段中，需现场排查（人、机、料、法、环、测）。' });
+  A.groups.slice(0, 3).forEach((g, i) => {
+    const c = g.primary;
+    d4.push({ t: D, text: `${i === 0 ? '最可疑' : '可疑 #' + (i + 1)}：${g.title}。异常期内该条件下不良率 ${pct(c.inStat.rate)}，其他 ${pct(c.outStat.rate)}；涉及 ${c.n} 个批次，其中 ${c.inStat.abn} 个超限，覆盖异常期超限批次的 ${Math.round(c.coverage * 100)}%；${fmtP(c.p)}（校正后 q ${c.q < 0.0001 ? '< 0.0001' : '= ' + c.q.toFixed(4)}，${c.sigLabel}）` });
+  });
+  for (const pc of A.topUnclear) d4.push({ t: D, text: `注意：${pc.A.title} 与 ${pc.B.title} 在 ${pc.nBoth} 个批次中同时出现，数据${pc.verdict === 'inseparable' ? '无法区分是哪一个' : pc.verdict === 'both' ? '显示两者单独出现时不良率都偏高，可能都有影响' : '显示只有两者同时出现时才异常'}` });
+  d4.push({ t: P, text: '根本原因：待现场验证确认（以上为基于数据的可疑因素排序，不等于已确定根本原因）' });
+  d4.push({ t: P, text: '流出原因（为何检验未拦截）：待现场确认' });
+  sec.push({ id: 'D4', title: 'D4 根本原因分析', items: d4 });
+  const d5 = [];
+  if (A.groups.length) {
+    for (const x of verifySuggestion(A.groups[0])) d5.push({ t: S, text: '验证实验：' + x });
+    for (const pc of A.topUnclear) d5.push({ t: S, text: '区分实验：' + confoundExperiment(pc) });
+  }
+  d5.push({ t: P, text: '永久纠正措施的具体内容：待验证结果出来后确定' });
+  sec.push({ id: 'D5', title: 'D5 选择并验证永久纠正措施', items: d5 });
+  sec.push({ id: 'D6', title: 'D6 实施永久纠正措施', items: [
+    { t: P, text: '实施内容、责任人、完成日期：待现场确认' },
+    { t: S, text: '效果确认建议：措施实施后连续跟踪不良率，回到基线（约 ' + pct(A.p0) + '）且无超限批次再关闭' }
+  ] });
+  const d7 = [{ t: P, text: '文件更新（PFMEA、控制计划、作业指导书）：待现场确认' }];
+  if (A.groups.length) for (const n of A.groups[0].nums) d7.push({ t: S, text: `建议将"${n.factorLabel}"纳入 SPC 监控并设置报警（异常前基线约 ${n.bMean.toFixed(n.dp)} ± ${n.bSd.toFixed(n.dp)} ${n.unit}）` });
+  d7.push({ t: S, text: '建议将本工具的趋势监控（控制图 + CUSUM）作为日常预警' });
+  sec.push({ id: 'D7', title: 'D7 预防再发生', items: d7 });
+  sec.push({ id: 'D8', title: 'D8 小组总结与认可', items: [{ t: P, text: '待现场确认' }] });
+  return sec;
+}
+function groups0(A) { return A.groups && A.groups.length; }
+function report8DText(sec) {
+  const tag = { data: '【数据支撑】', pending: '【待现场确认】', suggest: '【建议】' };
+  const lines = ['# 8D 报告初稿（电芯不良异常）', '', '> 本初稿由分析工具根据数据自动生成。结论为"最可疑因素"，根本原因需现场验证确认。', ''];
+  for (const s of sec) { lines.push('## ' + s.title); for (const it of s.items) lines.push('- ' + tag[it.t] + ' ' + it.text); lines.push(''); }
+  return lines.join('\n');
+}
+
+/* ---------- 判定（测试用：拿分析结果和答案对照，分析本身不调用） ---------- */
+function matchTruth(A, truth) {
+  const hit = g => g.keys.some(k => truth.keys.some(t => t.field === k.field && (t.level === undefined || t.level === k.level)));
+  if (!A.ok || !A.groups.length) return { top1: false, top3: false, inUnclear: false, rank: -1, verdict: 'miss' };
+  const rank = A.groups.findIndex(hit);
+  const top1 = rank === 0;
+  // 真因与第一名被判"无法区分/须同时出现"时，算作"如实提示并列"
+  const tiedPartners = A.topUnclear.map(pc => pc.A === A.groups[0] ? pc.B : pc.A);
+  const inUnclear = (top1 && A.topUnclear.length > 0) || tiedPartners.some(hit);
+  const verdict = top1 && !A.topUnclear.length ? 'hit' : inUnclear ? 'tied' : 'miss';
+  return { top1, top3: rank >= 0 && rank < 3, inUnclear, rank, verdict };
+}
+
+return { SCHEMA, TABLE_KEYS, FIELD_LABEL, CAT_FACTORS, NUM_FACTORS, generate, analyze, mergeTables, readCsvText, parseCSV, decodeBytes, toCSV,
+  make8D, report8DText, verifySuggestion, confoundExperiment, matchTruth, pct, fmtP, makeRng, parseDate, mean, sd, median };
+})();
+if (typeof module !== 'undefined') module.exports = Core;
+
+</script>
+<script>
+/* ===================== 界面层 ===================== */
+(() => {
+'use strict';
+const $ = s => document.querySelector(s);
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const pct = Core.pct, fmtP = Core.fmtP;
+
+/* 隐藏答案单独保存：分析函数 Core.analyze 只接收 4 张表，拿不到这里的内容；
+   只有"揭晓答案"按钮会读取它。 */
+const Hidden = (() => { let t = null; return { set(x) { t = x; }, clear() { t = null; }, has() { return !!t; }, reveal() { return t; } }; })();
+
+const DEMO_SEED = 20261220;
+const State = { source: 'sim', seed: DEMO_SEED, tables: null, files: [], A: null, analyzed: false, tab: 'overview' };
+
+/* ---------- 加载数据 ---------- */
+function loadSim(seed) {
+  const g = Core.generate(seed);
+  Hidden.set(g.truth);
+  State.source = 'sim'; State.seed = seed; State.tables = g.tables; State.files = [];
+  runAnalysis();
+}
+function loadImported(tables, files) {
+  Hidden.clear();
+  State.source = 'import'; State.tables = tables; State.files = files;
+  runAnalysis();
+}
+function runAnalysis() {
+  try { State.A = Core.analyze(State.tables); }
+  catch (e) { console.error(e); State.A = { ok: false, error: '分析过程出错：' + e.message, issues: [], merge: null }; }
+  State.analyzed = false;
+  renderAll();
+}
+
+/* ---------- 提示框 ---------- */
+const tip = $('#tip');
+let tipPinned = false;
+function showTip(t, cx, cy) {
+  tip.innerHTML = t.getAttribute('data-tip');
+  tip.style.display = 'block';
+  const w = tip.offsetWidth, h = tip.offsetHeight;
+  let x = cx + 16, y = cy + 16;
+  if (x + w > innerWidth - 8) x = Math.max(8, cx - w - 16);
+  if (y + h > innerHeight - 8) y = Math.max(8, cy - h - 16);
+  tip.style.left = x + 'px'; tip.style.top = y + 'px';
+}
+document.addEventListener('mousemove', e => {
+  if (tipPinned) return;
+  const t = e.target.closest && e.target.closest('[data-tip]');
+  if (!t) { tip.style.display = 'none'; return; }
+  showTip(t, e.clientX, e.clientY);
+});
+// 手机：点一下图上的点显示明细，点别处或滚动时收起
+document.addEventListener('pointerup', e => {
+  if (e.pointerType === 'mouse') return;
+  const t = e.target.closest && e.target.closest('[data-tip]');
+  if (t) { tipPinned = true; showTip(t, e.clientX, e.clientY); }
+  else { tipPinned = false; tip.style.display = 'none'; }
+});
+addEventListener('scroll', () => { if (tipPinned) { tipPinned = false; tip.style.display = 'none'; } }, true);
+
+/* ---------- 图表工具（纯 SVG，按容器实际宽度绘制） ---------- */
+const chartJobs = new Map(); let jobSeq = 0;
+function slot(fn) { const id = 'cs' + (++jobSeq); chartJobs.set(id, fn); return `<div class="cs" id="${id}"></div>`; }
+function drawSlots(root) {
+  (root || document).querySelectorAll('.cs').forEach(el => {
+    const fn = chartJobs.get(el.id); if (!fn) return;
+    const w = Math.floor(el.clientWidth);
+    if (!w || el._w === w) return;
+    el._w = w;
+    try { el.innerHTML = fn(Math.max(280, Math.min(1400, w))); } catch (e) { console.error(e); el.innerHTML = '<div class="placeholder">图表绘制失败</div>'; }
+  });
+}
+const chartRO = new ResizeObserver(() => { clearTimeout(chartRO.t); chartRO.t = setTimeout(() => drawSlots(document), 100); });
+chartRO.observe(document.querySelector('main'));
+chartRO.observe(document.querySelector('#modal'));
+
+function niceTicks(min, max, count = 5) {
+  if (!(max > min)) { max = min + 1; }
+  const step0 = (max - min) / count, mag = Math.pow(10, Math.floor(Math.log10(step0))), err = step0 / mag;
+  const step = (err >= 7.5 ? 10 : err >= 3.5 ? 5 : err >= 1.5 ? 2 : 1) * mag;
+  const lo = Math.floor(min / step) * step, hi = Math.ceil(max / step) * step; const t = [];
+  for (let v = lo; v <= hi + step * 1e-6; v += step) t.push(+v.toFixed(10));
+  return t;
+}
+const C = { acc: '#1f6fd1', crit: '#d32f2f', gray: '#a9b2bd', bar: '#c9d0d8', grid: '#e8ecf0', axis: '#7a8594', ink: '#16202c', ink2: '#4a5666', period: '#f2a600' };
+// 窄屏（手机）用更紧的边距、更少的刻度；字号不低于 13px
+function dims(W, hWide, hNarrow) {
+  const n = W < 600;
+  return { n, H: n ? hNarrow : hWide, fs: n ? 13 : 15, fl: n ? 14 : 16, m: { l: n ? 48 : 74, r: n ? 10 : 30, t: n ? 34 : 40, b: n ? 40 : 56 } };
+}
+const tw = (s, fs) => [...String(s)].reduce((a, c) => a + (c.charCodeAt(0) > 255 ? fs : fs * 0.6), 0);
+function frame(W, H, m, yTicks, yS, yFmt, yLabel, fs) {
+  let s = '';
+  for (const t of yTicks) { const y = yS(t); s += `<line x1="${m.l}" x2="${W - m.r}" y1="${y}" y2="${y}" stroke="${C.grid}"/><text x="${m.l - 8}" y="${y + 5}" text-anchor="end" font-size="${fs}" fill="${C.ink2}">${yFmt(t)}</text>`; }
+  if (yLabel) s += `<text x="${Math.max(4, m.l - 40)}" y="${m.t - 14}" font-size="${fs}" fill="${C.ink2}">${yLabel}</text>`;
+  return s;
+}
+function svgOpen(W, H) { return `<svg class="chart" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img">`; }
+const fmtPctAxis = v => (v * 100).toFixed(v * 100 < 1 && v !== 0 ? 2 : 1).replace(/\.?0+$/, '') + '%';
+function dateTicks(rs, xS, y, fs, n, get) {
+  let s = '', last = ''; const every = Math.ceil(rs.length / (n ? 4 : 12));
+  rs.forEach((r, i) => { const d = get(r); if (i % every === 0 && d && d !== last) { s += `<text x="${xS(i)}" y="${y}" text-anchor="middle" font-size="${fs}" fill="${C.ink2}">${d.slice(5)}</text>`; last = d; } });
+  return s;
+}
+
+// 日趋势
+function trendChart(A, W) {
+  const d = A.daily; if (!d.length) return '<div class="placeholder">没有日期数据，无法绘制趋势图。</div>';
+  const { n, H, fs, fl, m } = dims(W, 420, 300);
+  const ymax = Math.max(...d.map(x => Math.max(x.rate, x.ucl))) * 1.12;
+  const yT = niceTicks(0, ymax, n ? 4 : 5); const yS = v => m.t + (H - m.t - m.b) * (1 - v / yT[yT.length - 1]);
+  const step = (W - m.l - m.r) / d.length; const xS = i => m.l + step * (i + 0.5);
+  let s = svgOpen(W, H);
+  const oi = A.onsetDate ? d.findIndex(x => x.date === A.onsetDate) : -1;
+  if (oi >= 0) s += `<rect x="${m.l + step * oi}" y="${m.t}" width="${W - m.r - m.l - step * oi}" height="${H - m.t - m.b}" fill="${C.period}" opacity="0.09"/>`;
+  s += frame(W, H, m, yT, yS, fmtPctAxis, '日不良率', fs);
+  s += dateTicks(d, xS, H - m.b + 22, fs, n, x => x.date);
+  s += `<line x1="${m.l}" x2="${W - m.r}" y1="${yS(A.p0)}" y2="${yS(A.p0)}" stroke="${C.axis}" stroke-width="1.5" stroke-dasharray="6 5"/>`;
+  s += `<text x="${W - m.r - 4}" y="${yS(A.p0) + fs + 4}" text-anchor="end" font-size="${fs}" fill="${C.ink2}">基线 ${pct(A.p0)}</text>`;
+  let up = ''; d.forEach((x, i) => { const y = yS(x.ucl); up += (i ? 'L' : 'M') + (m.l + step * i) + ' ' + y + ' L' + (m.l + step * (i + 1)) + ' ' + y; });
+  s += `<path d="${up}" fill="none" stroke="${C.crit}" stroke-width="1.5" stroke-dasharray="4 4" opacity=".75"/>`;
+  s += `<text x="${m.l + 6}" y="${yS(d[0].ucl) - 8}" font-size="${fs}" fill="${C.crit}">${n ? '控制上限' : '控制上限（Laney p′）'}</text>`;
+  s += `<path d="${d.map((x, i) => (i ? 'L' : 'M') + xS(i) + ' ' + yS(x.rate)).join(' ')}" fill="none" stroke="${C.acc}" stroke-width="${n ? 2 : 2.5}" stroke-linejoin="round"/>`;
+  d.forEach((x, i) => { s += `<circle cx="${xS(i)}" cy="${yS(x.rate)}" r="${x.out ? (n ? 5 : 6.5) : (n ? 3.2 : 4.5)}" fill="${x.out ? C.crit : C.acc}" stroke="#fff" stroke-width="${n ? 1.5 : 2}"/>`; });
+  if (oi >= 0) {
+    const x0 = m.l + step * oi;
+    s += `<line x1="${x0}" x2="${x0}" y1="${m.t - 6}" y2="${H - m.b}" stroke="${C.period}" stroke-width="2.5"/>`;
+    const lab = n ? `异常开始 ${A.onsetDate.slice(5)}` : `异常开始：${A.onsetDate}`;
+    const bw = tw(lab, fl) + 18;
+    const left = x0 + 6 + bw <= W - m.r ? x0 + 6 : Math.max(2, x0 - 6 - bw);
+    s += `<rect x="${left}" y="${m.t - 4}" width="${bw}" height="${fl + 12}" rx="6" fill="#fff" stroke="${C.period}"/>`;
+    s += `<text x="${left + 9}" y="${m.t + fl + 1}" font-size="${fl}" font-weight="700" fill="#9a5b00">${lab}</text>`;
+  }
+  d.forEach((x, i) => {
+    s += `<rect x="${m.l + step * i}" y="${m.t}" width="${step}" height="${H - m.t - m.b}" fill="transparent" data-tip="<b>${x.date}</b><br>不良率 ${pct(x.rate)}（${x.d}/${x.n.toLocaleString()}）<br>控制上限 ${pct(x.ucl)}${x.out ? '<br><b style=color:#ff8a80>超出控制上限</b>' : ''}<br>当日 ${x.batches} 批，超限批次 ${x.abn} 个"/>`;
+  });
+  return s + '</svg>';
+}
+
+// 批次散点（按时间顺序）
+function batchChart(A, W, opts = {}) {
+  const recs = A.recs; const { n, H, fs, m } = dims(W, opts.h || 360, 260);
+  const hl = opts.highlight ? new Set(opts.highlight) : null;
+  const ymax = Math.max(...recs.map(r => r.p), ...recs.map(r => r.ucl)) * 1.08;
+  const yT = niceTicks(0, ymax, n ? 4 : 5); const yS = v => m.t + (H - m.t - m.b) * (1 - v / yT[yT.length - 1]);
+  const xS = i => m.l + (W - m.l - m.r) * (i + 0.5) / recs.length;
+  let s = svgOpen(W, H);
+  if (A.onsetIdx >= 0) s += `<rect x="${xS(A.onsetIdx) - 2}" y="${m.t}" width="${W - m.r - xS(A.onsetIdx) + 2}" height="${H - m.t - m.b}" fill="${C.period}" opacity="0.09"/>`;
+  s += frame(W, H, m, yT, yS, fmtPctAxis, '批次不良率', fs);
+  const uclMed = Core.median(recs.map(r => r.ucl));
+  s += `<line x1="${m.l}" x2="${W - m.r}" y1="${yS(uclMed)}" y2="${yS(uclMed)}" stroke="${C.crit}" stroke-width="1.5" stroke-dasharray="4 4" opacity=".75"/>`;
+  s += `<line x1="${m.l}" x2="${W - m.r}" y1="${yS(A.p0)}" y2="${yS(A.p0)}" stroke="${C.axis}" stroke-width="1.5" stroke-dasharray="6 5"/>`;
+  if (A.hasDate) s += dateTicks(recs, xS, H - m.b + 22, fs, n, r => r.date);
+  const order = hl ? [...recs].sort((a, b) => (hl.has(a) ? 1 : 0) - (hl.has(b) ? 1 : 0)) : recs;
+  for (const r of order) {
+    const on = hl ? hl.has(r) : false;
+    const fill = on ? C.acc : (hl ? '#cfd5dc' : (r.abn ? C.crit : C.gray));
+    const rad = on ? (n ? 4.2 : 6) : (n ? 3 : 4.5);
+    s += `<circle cx="${xS(r.i)}" cy="${yS(r.p)}" r="${rad}" fill="${fill}" stroke="${r.abn && hl ? C.crit : '#fff'}" stroke-width="${r.abn && hl ? 2 : 1.2}" data-tip="${esc(batchTip(r))}"/>`;
+  }
+  if (A.onsetIdx >= 0) s += `<line x1="${xS(A.onsetIdx) - 2}" x2="${xS(A.onsetIdx) - 2}" y1="${m.t}" y2="${H - m.b}" stroke="${C.period}" stroke-width="2"/>`;
+  return s + '</svg>';
+}
+function batchTip(r) {
+  return `<b>${esc(r.batch)}</b> ${esc(r.date || '')} ${esc(r.shift || '')}<br>不良率 ${pct(r.p)}（${r.defects}/${r.inspected}）${r.abn ? ' <b style=color:#ff8a80>超限</b>' : ''}<br>涂布 ${esc(r.coater || '—')} · 卷绕 ${esc(r.winder || '—')} · 注液 ${esc(r.filler || '—')}<br>隔膜 ${esc(r.sepLot || '—')} · 电解液 ${esc(r.elecLot || '—')}`;
+}
+
+// 某分类因素各水平的不良率（横向条形）
+function levelBars(A, field, hlLevel, Wd) {
+  const map = new Map();
+  for (const r of A.window) { const v = r[field]; if (v == null) continue; if (!map.has(v)) map.set(v, []); map.get(v).push(r); }
+  const rows = [...map.entries()].map(([lv, rs]) => { let d = 0, nn = 0, ab = 0; for (const r of rs) { d += r.defects; nn += r.inspected; if (r.abn) ab++; } return { lv, rate: d / nn, cnt: rs.length, ab }; });
+  rows.sort((a, b) => String(a.lv).localeCompare(String(b.lv)));
+  const { n, fs } = dims(Wd, 0, 0);
+  const val = r => n ? `${pct(r.rate)} · ${r.cnt}批` : `${pct(r.rate)}  ${r.cnt} 批 / 超限 ${r.ab}`;
+  const bh = n ? 32 : 34;
+  const m = { l: Math.ceil(Math.max(...rows.map(r => tw(r.lv, fs)))) + 16, r: Math.ceil(Math.max(...rows.map(r => tw(val(r), fs)))) + 14, t: 12, b: 32 };
+  const H = m.t + m.b + rows.length * bh;
+  const xmax = Math.max(...rows.map(r => r.rate), A.p0) * 1.05; const xT = niceTicks(0, xmax, n ? 3 : 5); const xS = v => m.l + (Wd - m.l - m.r) * v / xT[xT.length - 1];
+  let s = svgOpen(Wd, H);
+  for (const t of xT) s += `<line x1="${xS(t)}" x2="${xS(t)}" y1="${m.t}" y2="${H - m.b}" stroke="${C.grid}"/><text x="${xS(t)}" y="${H - m.b + 20}" text-anchor="middle" font-size="${fs}" fill="${C.ink2}">${fmtPctAxis(t)}</text>`;
+  rows.forEach((r, i) => {
+    const y = m.t + i * bh + 5, on = r.lv === hlLevel, by = y + (bh - 10) / 2 + fs * 0.35;
+    s += `<text x="${m.l - 10}" y="${by}" text-anchor="end" font-size="${fs}" font-weight="${on ? 700 : 400}" fill="${C.ink}">${esc(r.lv)}</text>`;
+    s += `<rect x="${m.l}" y="${y}" width="${Math.max(2, xS(r.rate) - m.l)}" height="${bh - 10}" rx="4" fill="${on ? C.acc : C.bar}" data-tip="<b>${esc(r.lv)}</b><br>异常期不良率 ${pct(r.rate)}<br>${r.cnt} 个批次，超限 ${r.ab} 个"/>`;
+    s += `<text x="${xS(r.rate) + 6}" y="${by}" font-size="${fs}" fill="${C.ink}">${esc(val(r))}</text>`;
+  });
+  s += `<line x1="${xS(A.p0)}" x2="${xS(A.p0)}" y1="${m.t}" y2="${H - m.b}" stroke="${C.axis}" stroke-width="1.5" stroke-dasharray="6 5"/>`;
+  return s + '</svg>';
+}
+
+// 参数 vs 不良率散点
+function paramScatter(A, num, hlSet, W) {
+  const xs = A.window.filter(r => r[num.field] != null);
+  const { n, H, fs, m } = dims(W, 380, 280); m.b += 10;
+  const xv = xs.map(r => r[num.field]); let xmin = Math.min(...xv, num.limit), xmax = Math.max(...xv, num.limit);
+  const pad = (xmax - xmin) * 0.05 || 1; xmin -= pad; xmax += pad;
+  const xT = niceTicks(xmin, xmax, n ? 4 : 6); const x0 = xT[0], x1 = xT[xT.length - 1];
+  const xS = v => m.l + (W - m.l - m.r) * (v - x0) / (x1 - x0);
+  const ymax = Math.max(...xs.map(r => r.p)) * 1.1; const yT = niceTicks(0, ymax, n ? 4 : 5); const yS = v => m.t + (H - m.t - m.b) * (1 - v / yT[yT.length - 1]);
+  let s = svgOpen(W, H) + frame(W, H, m, yT, yS, fmtPctAxis, '批次不良率（异常期）', fs);
+  for (const t of xT) s += `<text x="${xS(t)}" y="${H - m.b + 20}" text-anchor="middle" font-size="${fs}" fill="${C.ink2}">${t}</text>`;
+  s += `<text x="${W - m.r}" y="${H - 4}" text-anchor="end" font-size="${fs}" fill="${C.ink2}">${esc(num.factorLabel)}（${num.unit}）</text>`;
+  const lx = xS(num.limit);
+  s += `<line x1="${lx}" x2="${lx}" y1="${m.t}" y2="${H - m.b}" stroke="${C.period}" stroke-width="2" stroke-dasharray="6 4"/>`;
+  const ll = n ? `界限 ${num.limit.toFixed(num.dp)}` : `${num.refNote}界限 ${num.limit.toFixed(num.dp)}`;
+  const roomRight = W - m.r - lx, need = tw(ll, fs) + 8;
+  const anc = roomRight >= need ? 'start' : 'end';
+  s += `<text x="${anc === 'start' ? lx + 6 : lx - 6}" y="${m.t + 4}" text-anchor="${anc}" font-size="${fs}" fill="#9a5b00">${ll}</text>`;
+  const order = [...xs].sort((a, b) => (hlSet && hlSet.has(a) ? 1 : 0) - (hlSet && hlSet.has(b) ? 1 : 0));
+  for (const r of order) {
+    const on = hlSet && hlSet.has(r);
+    s += `<circle cx="${xS(r[num.field])}" cy="${yS(r.p)}" r="${on ? (n ? 4.5 : 6) : (n ? 3.8 : 5)}" fill="${on ? C.acc : C.gray}" stroke="${r.abn ? C.crit : '#fff'}" stroke-width="${r.abn ? 2 : 1.2}" data-tip="${esc(batchTip(r))}<br>${esc(num.factorLabel)} ${r[num.field]} ${num.unit}"/>`;
+  }
+  return s + '</svg>';
+}
+// 参数随时间
+function paramTimeline(A, num, hlSet, W) {
+  const recs = A.recs.filter(r => r[num.field] != null); if (!recs.length) return '';
+  const { n, H, fs, m } = dims(W, 320, 240);
+  let ymin = Math.min(...recs.map(r => r[num.field])), ymax = Math.max(...recs.map(r => r[num.field]));
+  const lo = num.bMean - 2.5 * num.bSd, hi = num.bMean + 2.5 * num.bSd; ymin = Math.min(ymin, lo); ymax = Math.max(ymax, hi);
+  const yT = niceTicks(ymin, ymax, n ? 4 : 5); const yS = v => m.t + (H - m.t - m.b) * (1 - (v - yT[0]) / (yT[yT.length - 1] - yT[0]));
+  const xS = i => m.l + (W - m.l - m.r) * (i + 0.5) / A.recs.length;
+  let s = svgOpen(W, H);
+  s += `<rect x="${m.l}" y="${yS(hi)}" width="${W - m.l - m.r}" height="${yS(lo) - yS(hi)}" fill="#e9edf1"/>`;
+  s += frame(W, H, m, yT, yS, v => +v.toFixed(3), n ? `${num.factorLabel}（${num.unit}）· 灰带=基线±2.5σ` : `${num.factorLabel}（${num.unit}）随时间变化 · 灰带 = 异常前基线 ±2.5σ`, fs);
+  if (A.onsetIdx >= 0) s += `<line x1="${xS(A.onsetIdx)}" x2="${xS(A.onsetIdx)}" y1="${m.t}" y2="${H - m.b}" stroke="${C.period}" stroke-width="2"/>`;
+  if (A.hasDate) s += dateTicks(A.recs, xS, H - m.b + 22, fs, n, r => r.date);
+  const order = [...recs].sort((a, b) => (hlSet && hlSet.has(a) ? 1 : 0) - (hlSet && hlSet.has(b) ? 1 : 0));
+  for (const r of order) { const on = hlSet && hlSet.has(r); s += `<circle cx="${xS(r.i)}" cy="${yS(r[num.field])}" r="${on ? (n ? 4 : 5.5) : (n ? 3 : 4)}" fill="${on ? C.acc : C.gray}" stroke="#fff" stroke-width="1.2" data-tip="${esc(batchTip(r))}<br>${esc(num.factorLabel)} ${r[num.field]} ${num.unit}"/>`; }
+  return s + '</svg>';
+}
+
+/* ---------- 渲染 ---------- */
+function renderAll() {
+  chartJobs.clear();
+  renderBadge(); renderTabsLock();
+  renderOverview(); renderTrend(); renderSuspects(); renderIsolation(); render8D();
+  drawSlots();
+}
+function renderBadge() {
+  $('#srcBadge').innerHTML = State.source === 'sim'
+    ? '<span class="badge-sim">⚠ 模拟数据（非真实生产数据）</span>'
+    : `<span class="badge-imp">导入数据：${esc(State.files.join('、') || '—')}</span>`;
+  $('#scenInfo').textContent = State.source === 'sim' ? `模拟场景编号 #${State.seed}` : '';
+  $('#btnReveal').disabled = !Hidden.has();
+  $('#btnReveal').title = Hidden.has() ? '' : '导入的数据没有隐藏答案';
+}
+function renderTabsLock() {
+  document.querySelectorAll('#tabs button').forEach(b => {
+    const lock = ['suspects', 'isolation', '8d'].includes(b.dataset.tab) && !State.analyzed;
+    b.classList.toggle('locked', lock);
+  });
+}
+function setTab(t) {
+  State.tab = t;
+  document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === t));
+  document.querySelectorAll('section.pane').forEach(p => p.classList.toggle('on', p.id === 'pane-' + t));
+  window.scrollTo({ top: 0 });
+  drawSlots();
+}
+function errorBox(A) {
+  return `<div class="card"><h2 style="color:var(--crit)">无法分析</h2><p>${esc(A.error)}</p>${issuesList(A.issues)}</div>`;
+}
+function issuesList(iss) {
+  if (!iss || !iss.length) return '<ul class="issues"><li class="ok">四张表批次号全部对得上，没有发现缺列、空值或重复。</li></ul>';
+  const ord = { error: 0, warn: 1, info: 2 };
+  return '<ul class="issues">' + [...iss].sort((a, b) => ord[a.level] - ord[b.level]).map(i => `<li class="${i.level}">${esc(i.text)}</li>`).join('') + '</ul>';
+}
+function needAnalyze() {
+  return `<div class="card placeholder"><div class="big">请先点击上方 <b>▶ 一键分析</b></div><div>工具会自动合并 4 张表、对比异常批次和正常批次，并把可疑因素按可能性排序。</div></div>`;
+}
+
+function renderOverview() {
+  const A = State.A, el = $('#pane-overview');
+  if (!A.ok) { el.innerHTML = errorBox(A); return; }
+  const M = A.merge, ts = M.tableStats;
+  const fieldTag = (t, f, l) => ts[t].rows && !ts[t].fieldsPresent.has(f) ? `<span style="color:var(--crit);text-decoration:line-through" title="缺少此列">${l}</span>` : l;
+  const box = (t) => `<div class="jbox"><div class="muted small">${Core.SCHEMA[t].name}</div><div class="n">${ts[t].rows ? ts[t].ids.size + ' 批' : '<span style="color:var(--ink3)">未提供</span>'}</div><div class="small muted">${Core.SCHEMA[t].cols.slice(1).map(c => fieldTag(t, c[0], c[1])).join(' · ')}</div></div>`;
+  const nFields = 1 + Core.TABLE_KEYS.reduce((s, t) => s + ts[t].fieldsPresent.size, 0);
+  const cols = [['batch', '批次号'], ['date', '日期'], ['shift', '班次'], ['coater', '涂布'], ['winder', '卷绕'], ['filler', '注液'], ['density', '面密度'], ['thickness', '辊压厚度'], ['injVol', '注液量'], ['formTemp', '化成温度'], ['sepLot', '隔膜批次'], ['elecLot', '电解液批次'], ['inspected', '检验数'], ['defects', '不良数'], ['defectType', '主要不良']];
+  const preview = A.recs.slice(-12).reverse();
+  el.innerHTML = `
+  <div class="kpis">
+    <div class="kpi"><div class="l">参与分析的批次</div><div class="v">${A.recs.length}</div><div class="s">${A.hasDate ? esc(A.recs[0].date) + ' 至 ' + esc(A.recs[A.recs.length - 1].date) : '无日期'}</div></div>
+    <div class="kpi"><div class="l">整体不良率</div><div class="v">${pct(A.tot.rate)}</div><div class="s">${A.tot.d.toLocaleString()} / ${A.tot.n.toLocaleString()} 只</div></div>
+    <div class="kpi"><div class="l">基线不良率（批次中位数）</div><div class="v">${pct(A.p0)}</div><div class="s">作为控制图中心线</div></div>
+    <div class="kpi crit"><div class="l">超出控制上限的批次</div><div class="v">${A.abnAll.length}</div><div class="s">Laney p′ 控制图判定</div></div>
+  </div>
+  <div class="card">
+    <h2>四张表自动合并（按批次号关联）</h2>
+    <p class="muted small" style="margin:0 0 12px">各系统导出的表格行序不同、批次号可能有空格或大小写差异，工具会统一后再关联。</p>
+    <div class="joinflow">${['production', 'process', 'material', 'inspection'].map(box).join('<div class="jarrow">＋</div>')}<div class="jarrow">→</div>
+      <div class="jbox merged"><div class="muted small">合并后可分析</div><div class="n">${A.recs.length} 批</div><div class="small muted">每批 ${nFields} 个字段（完整为 15 个）</div></div></div>
+    <h3 style="margin-top:18px">数据检查</h3>
+    ${issuesList(A.issues)}
+  </div>
+  <div class="card">
+    <h3>合并结果预览（最近 12 个批次）</h3>
+    <div class="scroll"><table class="t"><thead><tr>${cols.map(c => `<th class="${['inspected', 'defects', 'density', 'thickness', 'injVol', 'formTemp'].includes(c[0]) ? 'num' : ''}">${c[1]}</th>`).join('')}<th class="num">不良率</th></tr></thead>
+    <tbody>${preview.map(r => `<tr class="${r.abn ? 'abn' : ''}">${cols.map(c => `<td class="${typeof r[c[0]] === 'number' ? 'num' : ''}">${r[c[0]] == null ? '<span style="color:#b0b7c0">空</span>' : esc(r[c[0]])}</td>`).join('')}<td class="num">${pct(r.p)}</td></tr>`).join('')}</tbody></table></div>
+  </div>`;
+}
+
+function renderTrend() {
+  const A = State.A, el = $('#pane-trend');
+  if (!A.ok) { el.innerHTML = errorBox(A); return; }
+  const ratio = A.preRate > 0 ? (A.winRate / A.preRate) : NaN;
+  el.innerHTML = `
+  <div class="kpis">
+    <div class="kpi wide"><div class="l">异常开始日期</div><div class="v" style="color:#9a5b00">${A.onsetDate ? esc(A.onsetDate) : (A.onsetIdx >= 0 ? '第 ' + (A.onsetIdx + 1) + ' 批' : '未检测到')}</div><div class="s">${A.onsetMethod ? A.onsetMethod + ' 累积和检测自动判定' : esc(A.windowNote)}</div></div>
+    <div class="kpi"><div class="l">异常前不良率</div><div class="v">${pct(A.preRate)}</div><div class="s">${A.base.length} 个批次</div></div>
+    <div class="kpi crit"><div class="l">异常期不良率</div><div class="v">${pct(A.winRate)}</div><div class="s">${A.window.length} 个批次${isFinite(ratio) ? ' · 是异常前的 ' + ratio.toFixed(1) + ' 倍' : ''}</div></div>
+    <div class="kpi crit"><div class="l">异常期超限批次</div><div class="v">${A.abnW.length}</div><div class="s">全期共 ${A.abnAll.length} 个</div></div>
+  </div>
+  <div class="card">
+    <h2>每日不良率趋势</h2>
+    <div class="legend"><span><i class="line" style="background:${C.acc}"></i>日不良率</span><span><i class="dot" style="background:${C.crit}"></i>超出控制上限</span><span><i class="dash" style="border-color:${C.crit}"></i>控制上限</span><span><i class="dash" style="border-color:${C.axis}"></i>基线</span><span><i style="background:${C.period};opacity:.35"></i>异常期</span></div>
+    ${slot(W => trendChart(A, W))}
+    <p class="muted small">判定方法：以批次不良率中位数作基线，Laney p′ 控制图（已考虑批次间正常波动）给出控制上限；CUSUM 累积和检测找出不良率持续抬升的起点。鼠标移到点上（手机上点一下）可看明细。</p>
+  </div>
+  <div class="card">
+    <h3>每个批次的不良率（按生产顺序）</h3>
+    <div class="legend"><span><i class="dot" style="background:${C.gray}"></i>正常批次</span><span><i class="dot" style="background:${C.crit}"></i>超限批次</span><span><i class="dash" style="border-color:${C.crit}"></i>控制上限（典型值）</span></div>
+    ${slot(W => batchChart(A, W))}
+  </div>`;
+}
+
+function evidenceLine(c) {
+  return `<span>不良率 <b>${pct(c.inStat.rate)}</b> vs 其他 <b>${pct(c.outStat.rate)}</b>${isFinite(c.ratio) ? `（<b>${c.ratio.toFixed(1)}</b> 倍）` : ''}</span>
+    <span>涉及 <b>${c.n}</b> 批，其中超限 <b>${c.inStat.abn}</b> 批</span>
+    <span>覆盖异常期超限批次 <b>${Math.round(c.coverage * 100)}%</b></span>
+    <span><b>${fmtP(c.p)}</b> · <span class="tag ${c.q < 0.01 ? 'crit' : c.q < 0.05 ? 'warn' : 'gray'}">${c.sigLabel}</span></span>`;
+}
+function verdictText(pc) {
+  const a = esc(pc.A.title), b = esc(pc.B.title);
+  const sx = (s, n) => n >= 3 ? `${pct(s.rate)}（${n} 批）` : `仅 ${n} 批，无法判断`;
+  const detail = `两者同时出现 ${pc.nBoth} 批，不良率 ${pct(pc.both.rate)}；只有「${a}」${sx(pc.onlyA, pc.nA)}；只有「${b}」${sx(pc.onlyB, pc.nB)}。`;
+  const head = {
+    inseparable: `「${a}」与「${b}」总是同时出现，数据无法区分是哪一个`,
+    both: `「${a}」与「${b}」各自单独出现时不良率都偏高，可能两者都有影响，或有共同的上游原因`,
+    interaction: `「${a}」与「${b}」只有同时出现时才异常，可能是两者共同作用`,
+    favorA: `「${a}」与「${b}」有重叠，但分层后数据更支持「${a}」`,
+    favorB: `「${a}」与「${b}」有重叠，但分层后数据更支持「${b}」`
+  }[pc.verdict];
+  return { head, detail, weak: pc.weak };
+}
+
+function renderSuspects() {
+  const A = State.A, el = $('#pane-suspects');
+  if (!A.ok) { el.innerHTML = errorBox(A); return; }
+  if (!State.analyzed) { el.innerHTML = needAnalyze(); return; }
+  const G = A.groups;
+  let h = '';
+  if (!G.length) {
+    h += `<div class="headline" style="border-left-color:var(--ink3)"><div><div class="lab">分析结论</div><div class="ttl" style="color:var(--ink)">没有发现统计上显著的可疑因素</div><div class="note">在现有 4 张表的字段中，异常批次和正常批次没有显著差别。原因可能不在这些字段里（例如未记录的设备参数、环境、人员、测试设备），需要现场排查。</div></div></div>`;
+  } else {
+    const tied = A.topUnclear.filter(pc => pc.verdict === 'inseparable');
+    const names = tied.length ? [G[0].title, ...tied.map(pc => (pc.A === G[0] ? pc.B : pc.A).title)] : [G[0].title];
+    h += `<div class="headline"><div><div class="lab">${tied.length ? '并列最可疑（数据无法区分）' : '最可疑因素'}</div><div class="ttl">${names.map(esc).join('　/　')}</div>
+      <div class="note">分析范围：${A.onsetDate ? '异常期 ' + esc(A.onsetDate) + ' 起' : '全部数据'}，共 ${A.window.length} 个批次（超限 ${A.abnW.length} 个），检验了 ${A.cands.length} 个因素水平。这是基于数据的可疑程度排序，<b>不等于已确定根本原因</b>，需现场验证。</div></div></div>`;
+  }
+  const flagged = A.confounds.filter(pc => ['inseparable', 'both', 'interaction'].includes(pc.verdict) || pc.weak);
+  if (flagged.length) {
+    h += `<div class="alert"><h3>⚠ 以下因素经常同时出现，需要注意</h3>${flagged.map(pc => { const v = verdictText(pc); return `<p><b>${v.head}</b>。${esc(v.detail)}${v.weak && pc.verdict !== 'inseparable' ? '（可用于区分的批次较少，结论偏弱）' : ''}<br><span class="muted">建议验证：${esc(Core.confoundExperiment(pc))}</span></p>`; }).join('')}</div>`;
+  }
+  const top = G.length ? G[0].score : 1;
+  h += G.map((g, i) => {
+    const c = g.primary;
+    let extra = g.members.filter(x => x !== c).map(x => `<span class="tag acc">同时：${esc(x.label)} ${fmtP(x.p)}</span>`).join('');
+    for (const pc of g.confounds) {
+      const other = pc.A === g ? pc.B : pc.A, oi = G.indexOf(other) + 1;
+      const favorMe = (pc.verdict === 'favorA' && pc.A === g) || (pc.verdict === 'favorB' && pc.B === g);
+      const favorOther = (pc.verdict === 'favorA' && pc.B === g) || (pc.verdict === 'favorB' && pc.A === g);
+      const txt = favorOther ? `与 #${oi} 重叠 ${pc.nBoth} 批；分层后更支持 #${oi}，本项可能是连带出现` : favorMe ? `与 #${oi} 重叠 ${pc.nBoth} 批；分层后更支持本项` : `与 #${oi} 重叠 ${pc.nBoth} 批，${pc.verdict === 'inseparable' ? '无法区分' : '需验证区分'}`;
+      extra += `<span class="tag ${favorOther || !favorMe ? 'warn' : 'gray'}">${txt}</span>`;
+    }
+    return `<div class="sus ${i === 0 ? 'first' : ''}" data-g="${i}">
+      <div class="rk">${i + 1}</div>
+      <div><div class="nm">${esc(g.title)} ${i === 0 ? '<span class="tag acc">' + (A.topUnclear.some(p => p.verdict === 'inseparable') ? '并列最可疑' : '最可疑') + '</span>' : (A.topUnclear.some(p => p.verdict === 'inseparable' && (p.A === g || p.B === g)) ? '<span class="tag acc">并列最可疑</span>' : '')}${g.promoted ? '<span class="tag gray">分层后上调</span>' : ''}</div>
+        <div class="ev">${evidenceLine(c)}</div>${extra ? '<div style="margin-top:6px">' + extra + '</div>' : ''}
+        <div class="bar"><span style="width:${Math.max(4, Math.min(100, g.score / top * 100))}%"></span></div></div>
+      <div class="go">查看图表和批次 ›</div></div>`;
+  }).join('');
+  const rest = A.cands.filter(c => !A.groups.some(g => g.members.includes(c)));
+  h += `<details class="more"><summary>其余 ${rest.length} 个已检验但不显著（或方向相反）的因素水平 —— 展开查看，保证结论透明</summary>
+    <div class="scroll" style="margin-top:12px;max-height:420px"><table class="t"><thead><tr><th>因素</th><th class="num">涉及批次</th><th class="num">该条件不良率</th><th class="num">其他不良率</th><th class="num">p 值</th><th class="num">校正后 q</th><th>结论</th></tr></thead><tbody>
+    ${rest.map(c => `<tr><td>${esc(c.label)}</td><td class="num">${c.n}</td><td class="num">${pct(c.inStat.rate)}</td><td class="num">${pct(c.outStat.rate)}</td><td class="num">${c.p < 0.0001 ? '<0.0001' : c.p.toFixed(4)}</td><td class="num">${c.q < 0.0001 ? '<0.0001' : c.q.toFixed(4)}</td><td>${c.sigLabel}${c.sig ? '' : c.z <= 0 || !c.dirOk ? '（不良率不高于其他）' : ''}</td></tr>`).join('')}
+    </tbody></table></div>
+    ${A.skipped.length ? `<p class="muted small">未参与分析：${A.skipped.map(esc).join('；')}</p>` : ''}
+    <p class="muted small">方法：只比较异常期内的批次。机台/班次/物料批次用 Mann-Whitney 秩和检验（单侧），工艺参数用 Spearman 秩相关；对全部检验做 Benjamini-Hochberg 多重比较校正，q &lt; 0.05 且不良率至少高 20% 才列为可疑。</p>
+  </details>`;
+  el.innerHTML = h;
+  el.querySelectorAll('.sus').forEach(d => d.addEventListener('click', () => openDetail(+d.dataset.g)));
+}
+
+function batchTable(rows, nums) {
+  const extra = nums || [];
+  return `<div class="scroll"><table class="t"><thead><tr><th>批次号</th><th>日期</th><th>班次</th><th>涂布</th><th>卷绕</th><th>注液</th><th>隔膜批次</th><th>电解液批次</th>${extra.map(n => `<th class="num">${esc(n.factorLabel)}</th>`).join('')}<th class="num">检验数</th><th class="num">不良数</th><th class="num">不良率</th><th>主要不良</th><th>状态</th></tr></thead><tbody>
+  ${rows.map(r => `<tr class="${r.abn ? 'abn' : ''}"><td>${esc(r.batch)}</td><td>${esc(r.date || '—')}</td><td>${esc(r.shift || '—')}</td><td>${esc(r.coater || '—')}</td><td>${esc(r.winder || '—')}</td><td>${esc(r.filler || '—')}</td><td>${esc(r.sepLot || '—')}</td><td>${esc(r.elecLot || '—')}</td>${extra.map(n => `<td class="num">${r[n.field] == null ? '—' : r[n.field]}</td>`).join('')}<td class="num">${r.inspected}</td><td class="num">${r.defects}</td><td class="num">${pct(r.p)}</td><td>${esc(r.defectType || '—')}</td><td>${r.abn ? '<span class="tag crit">超限</span>' : '<span class="tag gray">限内</span>'}</td></tr>`).join('')}
+  </tbody></table></div>`;
+}
+function typeCompare(A, set) {
+  const s = new Set(set);
+  const a = A.typeDist(set), b = A.typeDist(A.window.filter(r => !s.has(r)));
+  const keys = [...new Set([...Object.keys(a.c), ...Object.keys(b.c)])].sort((x, y) => (b.c[y] || 0) / (b.n || 1) + (a.c[y] || 0) / (a.n || 1) - (a.c[x] || 0) / (a.n || 1) - (b.c[x] || 0) / (b.n || 1));
+  return `<div class="scroll"><table class="t"><thead><tr><th>主要不良类型</th><th class="num">可疑条件下的批次</th><th class="num">异常期其他批次</th></tr></thead><tbody>${keys.map(k => `<tr><td>${esc(k)}</td><td class="num">${a.c[k] || 0} 批（${a.n ? Math.round((a.c[k] || 0) / a.n * 100) : 0}%）</td><td class="num">${b.c[k] || 0} 批（${b.n ? Math.round((b.c[k] || 0) / b.n * 100) : 0}%）</td></tr>`).join('')}</tbody></table></div>`;
+}
+
+function openDetail(gi) {
+  const A = State.A, g = A.groups[gi]; const c = g.primary;
+  const cat = g.cat, nums = g.nums;
+  const hlW = new Set(g.setW);
+  let body = `<div class="kpis">
+    <div class="kpi crit"><div class="l">该条件下不良率（异常期）</div><div class="v">${pct(c.inStat.rate)}</div><div class="s">其他批次 ${pct(c.outStat.rate)}${isFinite(c.ratio) ? ' · ' + c.ratio.toFixed(1) + ' 倍' : ''}</div></div>
+    <div class="kpi"><div class="l">涉及批次</div><div class="v">${c.n}</div><div class="s">其中超限 ${c.inStat.abn} 批</div></div>
+    <div class="kpi"><div class="l">解释了多少超限批次</div><div class="v">${Math.round(c.coverage * 100)}%</div><div class="s">异常期超限共 ${A.abnW.length} 批</div></div>
+    <div class="kpi"><div class="l">统计显著性</div><div class="v" style="font-size:1.5rem">${fmtP(c.p)}</div><div class="s">校正后 q ${c.q < 0.0001 ? '< 0.0001' : '= ' + c.q.toFixed(4)} · ${c.sigLabel}</div></div>
+  </div>`;
+  if (cat) {
+    const all = A.recs.filter(r => r[cat.field] === cat.level);
+    body += `<div class="card"><h3>${esc(cat.factorLabel)}：各${cat.fkind === 'lot' ? '批次' : cat.fkind === 'shift' ? '班次' : '机台'}在异常期的不良率</h3>${slot(W => levelBars(A, cat.field, cat.level, W))}<p class="muted small">虚线 = 基线不良率 ${pct(A.p0)}</p></div>`;
+    body += `<div class="card"><h3>时间线：蓝点 = ${esc(cat.label)} 的批次</h3><div class="legend"><span><i class="dot" style="background:${C.acc}"></i>${esc(cat.label)}</span><span><i class="dot" style="background:#cfd5dc"></i>其他批次</span><span><i class="dot" style="background:#fff;border:2.5px solid ${C.crit}"></i>超限（红圈）</span></div>${slot(W => batchChart(A, W, { highlight: all, h: 330 }))}</div>`;
+  }
+  for (const n of nums) {
+    const hl = cat ? new Set(A.recs.filter(r => r[cat.field] === cat.level)) : new Set(n.setW);
+    const L = g.links.find(l => l.num === n);
+    body += `<div class="card"><h3>${esc(n.factorLabel)} 与不良率的关系（异常期）</h3>
+      <p class="muted small" style="margin:0 0 6px">Spearman 相关系数 ${n.rho.toFixed(2)}，${fmtP(n.p)}。异常前基线 ${n.bMean.toFixed(n.dp)} ± ${n.bSd.toFixed(n.dp)} ${n.unit}；超限批次均值 ${isFinite(n.abnMean) ? n.abnMean.toFixed(n.dp) : '—'}，限内批次均值 ${isFinite(n.norMean) ? n.norMean.toFixed(n.dp) : '—'}。
+      ${L ? `<br><b>参数异常集中在 ${esc(L.cat.label)}</b>：该机台/班次均值 ${L.meanIn.toFixed(n.dp)}，其他 ${L.meanOut.toFixed(n.dp)} ${n.unit}，说明这两条证据指向同一件事。` : ''}</p>
+      <div class="legend"><span><i class="dot" style="background:${C.acc}"></i>${cat ? esc(cat.label) : '超出界限的批次'}</span><span><i class="dot" style="background:${C.gray}"></i>其他</span><span><i class="dot" style="background:#fff;border:2.5px solid ${C.crit}"></i>超限（红圈）</span></div>
+      ${slot(W => paramScatter(A, n, hl, W))}${slot(W => paramTimeline(A, n, hl, W))}</div>`;
+  }
+  if (g.confounds.length) {
+    body += `<div class="alert"><h3>与其他因素的重叠情况</h3>${g.confounds.map(pc => { const v = verdictText(pc); return `<p><b>${v.head}</b>。${esc(v.detail)}${['inseparable', 'both', 'interaction'].includes(pc.verdict) ? '<br><span class="muted">建议验证：' + esc(Core.confoundExperiment(pc)) + '</span>' : ''}</p>`; }).join('')}</div>`;
+  }
+  const vs = Core.verifySuggestion(g);
+  if (vs.length) body += `<div class="card"><h3>建议的现场验证</h3><ul>${vs.map(x => `<li>${esc(x)}</li>`).join('')}</ul></div>`;
+  body += `<div class="grid2"><div class="card"><h3>不良类型对比</h3>${typeCompare(A, g.setW)}</div>
+    <div class="card"><h3>说明</h3><p class="muted">"该条件下不良率"是异常期内满足此条件的所有批次合计不良数 ÷ 合计检验数。p 值来自秩和检验/秩相关，q 值为多重比较校正后的结果。<br>统计显著只说明"数据上关联很强"，是否为根本原因须现场验证。</p></div></div>`;
+  const listRows = cat ? A.recs.filter(r => r[cat.field] === cat.level && (cat.fkind === 'lot' || hlW.has(r))) : g.setW;
+  body += `<div class="card"><h3>具体批次清单（${listRows.length} 批${cat && cat.fkind !== 'lot' ? '，异常期内' : ''}）</h3>${batchTable(listRows, nums)}</div>`;
+  openModal(`<span class="tag acc" style="font-size:1rem">#${gi + 1}</span><h2>${esc(g.title)}</h2>`, body);
+}
+
+function openModal(head, body) {
+  $('#modal').innerHTML = `<div class="mh">${head}<span class="spacer" style="flex:1"></span><button class="x" id="mClose" title="关闭">✕</button></div><div class="mb">${body}</div>`;
+  $('#modalBg').classList.add('on'); $('#modalBg').scrollTop = 0; document.body.classList.add('noscroll');
+  drawSlots($('#modal'));
+  $('#mClose').onclick = closeModal;
+}
+function closeModal() { $('#modalBg').classList.remove('on'); document.body.classList.remove('noscroll'); }
+$('#modalBg').addEventListener('click', e => { if (e.target.id === 'modalBg') closeModal(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') closeModal(); });
+
+function renderIsolation() {
+  const A = State.A, el = $('#pane-isolation');
+  if (!A.ok) { el.innerHTML = errorBox(A); return; }
+  if (!State.analyzed) { el.innerHTML = needAnalyze(); return; }
+  const iso = A.isolation;
+  const nAbn = iso.filter(x => x.reasons.includes('超控制限')).length;
+  const nRisk = iso.length - nAbn;
+  const cells = iso.reduce((s, x) => s + x.rec.inspected, 0);
+  el.innerHTML = `
+  <div class="kpis">
+    <div class="kpi crit"><div class="l">建议隔离批次</div><div class="v">${iso.length}</div><div class="s">涉及约 ${cells.toLocaleString()} 只（按检验数计）</div></div>
+    <div class="kpi"><div class="l">优先级高：超出控制上限</div><div class="v">${nAbn}</div><div class="s">本身不良率已异常</div></div>
+    <div class="kpi"><div class="l">优先级中：同风险条件</div><div class="v">${nRisk}</div><div class="s">不良率暂在限内，但与最可疑因素条件相同</div></div>
+  </div>
+  <div class="card">
+    <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap"><h2 style="margin:0">建议隔离的批次清单</h2><span class="spacer" style="flex:1"></span><button class="btn" id="btnIsoCsv">⬇ 导出清单 CSV</button></div>
+    <p class="muted small">范围依据：① 所有超出控制上限的批次；② ${A.groups.length ? `最可疑因素（${esc(A.groups[0].title)}）${A.topUnclear.length ? '及与其无法区分的因素' : ''}所涉及的批次（物料批次不限日期，机台/班次/参数限异常期内）` : '未发现显著可疑因素，仅列出超限批次'}。最终隔离范围请质量负责人确认。</p>
+    ${iso.length ? `<div class="scroll"><table class="t"><thead><tr><th>优先级</th><th>批次号</th><th>日期</th><th>班次</th><th>涂布</th><th>卷绕</th><th>注液</th><th>隔膜批次</th><th>电解液批次</th><th class="num">检验数</th><th class="num">不良率</th><th>隔离原因</th></tr></thead><tbody>
+    ${iso.map(x => { const r = x.rec; return `<tr class="${r.abn ? 'abn' : ''}"><td>${x.level === 2 ? '<span class="tag crit">高</span>' : '<span class="tag warn">中</span>'}</td><td>${esc(r.batch)}</td><td>${esc(r.date || '—')}</td><td>${esc(r.shift || '—')}</td><td>${esc(r.coater || '—')}</td><td>${esc(r.winder || '—')}</td><td>${esc(r.filler || '—')}</td><td>${esc(r.sepLot || '—')}</td><td>${esc(r.elecLot || '—')}</td><td class="num">${r.inspected}</td><td class="num">${pct(r.p)}</td><td>${x.reasons.map(esc).join('；')}</td></tr>`; }).join('')}
+    </tbody></table></div>` : '<p>没有需要隔离的批次。</p>'}
+  </div>`;
+  const b = $('#btnIsoCsv'); if (b) b.onclick = () => {
+    const head = ['优先级', '批次号', '日期', '班次', '涂布机台', '卷绕机台', '注液机台', '隔膜供应商批次', '电解液批次', '检验数', '不良数', '不良率', '隔离原因'];
+    const q = v => { const s = v == null ? '' : String(v); return /[",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
+    const lines = [head.join(',')].concat(iso.map(x => { const r = x.rec; return [x.level === 2 ? '高' : '中', r.batch, r.date, r.shift, r.coater, r.winder, r.filler, r.sepLot, r.elecLot, r.inspected, r.defects, pct(r.p), x.reasons.join('；')].map(q).join(','); }));
+    download('建议隔离批次.csv', '﻿' + lines.join('\r\n'));
+  };
+}
+
+function render8D() {
+  const A = State.A, el = $('#pane-8d');
+  if (!A.ok) { el.innerHTML = errorBox(A); return; }
+  if (!State.analyzed) { el.innerHTML = needAnalyze(); return; }
+  const src = State.source === 'sim' ? `模拟数据（场景 #${State.seed}）` : '导入数据：' + State.files.join('、');
+  const sec = Core.make8D(A, { source: src });
+  const tag = { data: '<span class="tag acc">数据支撑</span>', pending: '<span class="tag warn">待现场确认</span>', suggest: '<span class="tag gray">建议</span>' };
+  el.innerHTML = `<div class="card">
+    <div class="noprint" style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-bottom:12px"><h2 style="margin:0">8D 报告初稿</h2><span class="spacer" style="flex:1"></span>
+      <button class="btn" id="b8copy">复制全文</button><button class="btn" id="b8dl">⬇ 下载 (.md)</button>${inClaude() ? "" : "<button class=\"btn\" id=\"b8print\">打印 / 另存 PDF</button>"}</div>
+    <p class="muted small">标签说明：${tag.data} 由数据直接得出　${tag.suggest} 工具给出的建议，需人工判断　${tag.pending} 数据无法支持，须现场填写。结论均为"最可疑"，不代表已确定根本原因。</p>
+    <div class="d8">${sec.map(s => `<div class="sec"><h3>${esc(s.title)}</h3><ul>${s.items.map(it => `<li>${tag[it.t]}<span>${esc(it.text)}</span></li>`).join('')}</ul></div>`).join('')}</div>
+  </div>`;
+  const txt = Core.report8DText(sec);
+  $('#b8copy').onclick = () => copyText(txt, $('#b8copy'));
+  $('#b8dl').onclick = () => download('8D报告初稿.md', '﻿' + txt);
+  if ($('#b8print')) $('#b8print').onclick = () => { document.body.classList.add('print-8d'); window.print(); setTimeout(() => document.body.classList.remove('print-8d'), 500); };
+}
+
+/* ---------- 工具：下载 / 复制 / 提示 ---------- */
+const inClaude = () => !!(window.claude && typeof window.claude.use === 'function');
+function toast(msg) {
+  let t = $('#toast'); if (!t) { t = document.createElement('div'); t.id = 'toast'; document.body.appendChild(t); }
+  t.textContent = msg; t.classList.add('on'); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('on'), 2600);
+}
+// 在 Claude 里打开时走平台的下载能力（需观看者确认）；本地双击打开时直接下载
+async function download(name, text) {
+  if (inClaude()) {
+    let d = null; try { d = await window.claude.use('downloads'); } catch (e) { d = null; }
+    if (!d) { showText(name, text, '这里不能直接下载，可以复制下面的内容，粘贴到 Excel 或记事本里保存。'); return; }
+    try { await d.save({ filename: name, data: text }); toast('已保存：' + name); }
+    catch (e) {
+      const code = e && e.code;
+      if (code === 'declined') toast('已取消下载');
+      else if (code === 'rate_limited') toast('上一个下载还没确认，请稍后再试');
+      else showText(name, text, '这里不能直接下载，可以复制下面的内容保存。');
+    }
+    return;
+  }
+  const blob = new Blob([text], { type: 'text/plain;charset=utf-8' });
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name;
+  document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+}
+function copyText(t, btn) {
+  const done = () => { if (btn) { const o = btn.textContent; btn.textContent = '已复制 ✓'; setTimeout(() => btn.textContent = o, 1500); } toast('已复制到剪贴板'); };
+  const fallback = () => { const ta = document.createElement('textarea'); ta.value = t; ta.setAttribute('readonly', ''); ta.style.position = 'fixed'; ta.style.opacity = '0'; document.body.appendChild(ta); ta.select(); let ok = false; try { ok = document.execCommand('copy'); } catch (e) { ok = false; } ta.remove(); ok ? done() : toast('复制失败，请长按文本手动复制'); };
+  try { if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(t).then(done, fallback); else fallback(); } catch (e) { fallback(); }
+}
+function showText(name, text, note) {
+  openModal(`<h2>${esc(name)}</h2>`, `<div class="card"><p class="muted">${esc(note)}</p><textarea id="expText" readonly>${esc(text.replace(/^\uFEFF/, ''))}</textarea><div class="btnrow"><button class="btn primary" id="expCopy">复制全部内容</button></div></div>`);
+  $('#expCopy').onclick = () => copyText(text.replace(/^\uFEFF/, ''), $('#expCopy'));
+}
+// 多个文件：列出来，每个单独下载或复制
+function fileList(title, files, note) {
+  openModal(`<h2>${esc(title)}</h2>`, `<div class="card">${note ? `<p class="muted">${esc(note)}</p>` : ''}<ul class="flist">${files.map((f, i) => `<li><div><b>${esc(f.name)}</b><div class="muted small">${f.rows} 行</div></div><div class="btnrow"><button class="btn" data-dl="${i}">下载</button><button class="btn" data-cp="${i}">复制</button></div></li>`).join('')}</ul></div>`);
+  document.querySelectorAll('#modal [data-dl]').forEach(b => b.onclick = () => { const f = files[+b.dataset.dl]; download(f.name, f.text); });
+  document.querySelectorAll('#modal [data-cp]').forEach(b => b.onclick = () => { const f = files[+b.dataset.cp]; copyText(f.text.replace(/^\uFEFF/, ''), b); });
+}
+
+/* ---------- 一键分析 ---------- */
+function doAnalyze() {
+  const A = State.A;
+  if (!A.ok) { setTab('overview'); return; }
+  setTab('suspects');
+  const steps = [`合并 4 张表：${A.recs.length} 个有效批次`, `识别异常期：${A.onsetDate ? A.onsetDate + ' 起' : '未检测到明确起点，使用全部批次'}`, `对比异常批次与正常批次：检验 ${A.cands.length} 个因素水平`, `多重比较校正、按可能性排序、检查混淆`, `生成隔离清单与 8D 初稿`];
+  const el = $('#pane-suspects');
+  el.innerHTML = `<div class="card placeholder"><div class="big">正在分析…</div><ul class="steps">${steps.map(s => `<li>${esc(s)}</li>`).join('')}</ul></div>`;
+  const lis = el.querySelectorAll('.steps li'); let i = 0;
+  $('#btnAnalyze').disabled = true;
+  const tick = () => {
+    if (i > 0) { lis[i - 1].classList.remove('run'); lis[i - 1].classList.add('done'); }
+    if (i < lis.length) { lis[i].classList.add('run'); i++; setTimeout(tick, State.fast ? 0 : 260); }
+    else { State.analyzed = true; $('#btnAnalyze').disabled = false; renderTabsLock(); renderSuspects(); renderIsolation(); render8D(); }
+  };
+  tick();
+}
+
+/* ---------- 揭晓答案 ---------- */
+function reveal() {
+  const T = Hidden.reveal(); if (!T) return;
+  const A = State.A;
+  let vh = '';
+  if (!State.analyzed) vh = '<div class="verdict tied" style="font-size:1.1rem">还没有点"一键分析"，先分析再揭晓更能看出工具找得对不对。</div>';
+  else {
+    const m = Core.matchTruth(A, T);
+    const top = A.groups.length ? A.groups[0].title : '（未发现显著因素）';
+    if (m.verdict === 'hit') vh = `<div class="verdict hit">✓ 找对了：工具排第 1 的"${esc(top)}"就是埋入的原因</div>`;
+    else if (m.verdict === 'tied') vh = `<div class="verdict tied">◐ 找对了，并如实提示：真实原因在工具标出的"并列最可疑/无法区分"组中，需要验证实验来区分</div>`;
+    else vh = `<div class="verdict miss">✕ 没找对：工具排第 1 的是"${esc(top)}"${m.rank >= 0 ? `，真实原因排在第 ${m.rank + 1}` : '，真实原因没有进入可疑清单'}</div>`;
+  }
+  openModal('<h2>揭晓答案（埋入的真实原因）</h2>', `
+    <div class="card"><div class="muted">类型</div><div style="font-size:1.35rem;font-weight:700">${esc(T.label)}</div>
+    <p style="font-size:1.1rem">${esc(T.description)}</p>
+    <p class="muted">真实开始日期：${esc(T.onsetDate)}${A.ok && A.onsetDate ? `；工具判定的异常开始：${esc(A.onsetDate)}` : ''}<br>受影响批次（按设定）：${T.affected.length} 个<br>同时埋入的干扰项：${esc(T.distractor)}</p>
+    ${vh}</div>
+    <p class="muted small">说明：答案保存在单独的变量里，分析函数只接收 4 张表的数据，从未读取这里的内容。</p>`);
+}
+
+/* ---------- 导入 ---------- */
+const TEMPLATE_ROWS = {
+  production: [{ batch: 'LB261101-01', date: '2026-11-01', shift: '早班', coater: 'TB-01', winder: 'JR-02', filler: 'ZY-03' }, { batch: 'LB261101-02', date: '2026-11-01', shift: '早班', coater: 'TB-02', winder: 'JR-01', filler: 'ZY-01' }],
+  process: [{ batch: 'LB261101-01', density: 18.02, thickness: 118.3, injVol: 5.201, formTemp: 45.2 }, { batch: 'LB261101-02', density: 17.95, thickness: 117.6, injVol: 5.188, formTemp: 44.8 }],
+  material: [{ batch: 'LB261101-01', sepLot: 'GM-A-031', elecLot: 'DJY-142' }, { batch: 'LB261101-02', sepLot: 'GM-A-031', elecLot: 'DJY-142' }],
+  inspection: [{ batch: 'LB261101-01', inspected: 2050, defects: 7, defectType: '容量偏低' }, { batch: 'LB261101-02', inspected: 1980, defects: 9, defectType: '内阻偏高' }]
+};
+let pendingImport = [];
+function openImport() {
+  pendingImport = [];
+  openModal('<h2>导入我的 CSV</h2>', `
+    <div class="card">
+      <p style="margin-top:0">可以一次选择 1~4 个 CSV 文件（生产记录、工艺参数、来料记录、检验结果），也可以是一张包含所有列的宽表。工具按<b>表头名称</b>自动识别，列的顺序无所谓；Excel 另存的 CSV（UTF-8 或 GBK 编码）都可以。</p>
+      <p class="muted small">必需：批次号 + 检验数 + 不良数。缺少的列会被跳过，不会报错；批次号对不上、空值、重复都会在"数据检查"中列出。</p>
+      <div class="drop" id="drop"><div style="font-size:1.1rem">把 CSV 文件拖到这里，或 <button class="btn" id="pick">选择文件</button></div></div>
+      <div id="impMsg" style="margin-top:14px"></div>
+      <div style="display:flex;gap:12px;margin-top:16px;flex-wrap:wrap"><button class="btn primary" id="impApply" disabled>使用这些数据</button><button class="btn" id="impTpl">下载 4 个模板</button><span style="flex:1"></span><button class="btn ghost" id="impBack">恢复模拟数据</button></div>
+    </div>`);
+  $('#pick').onclick = () => $('#fileInput').click();
+  const dz = $('#drop');
+  dz.addEventListener('dragover', e => { e.preventDefault(); dz.classList.add('over'); });
+  dz.addEventListener('dragleave', () => dz.classList.remove('over'));
+  dz.addEventListener('drop', e => { e.preventDefault(); dz.classList.remove('over'); handleFiles(e.dataTransfer.files); });
+  $('#impApply').onclick = applyImport;
+  $('#impTpl').onclick = downloadTemplates;
+  $('#impBack').onclick = () => { closeModal(); loadSim(State.source === 'sim' ? State.seed : DEMO_SEED); setTab('overview'); };
+}
+async function handleFiles(fl) {
+  const files = [...(fl || [])];
+  for (const f of files) {
+    try {
+      const buf = await f.arrayBuffer();
+      const res = Core.readCsvText(Core.decodeBytes(buf), f.name);
+      pendingImport = pendingImport.filter(p => p.fileName !== f.name); pendingImport.push(res);
+    } catch (e) { pendingImport.push({ fileName: f.name, ok: false, parts: {}, messages: [{ level: 'error', text: `${f.name}：读取失败（${e.message}）` }] }); }
+  }
+  renderImportMsg();
+}
+function renderImportMsg() {
+  const el = $('#impMsg'); if (!el) return;
+  const got = {};
+  for (const p of pendingImport) for (const t in p.parts) got[t] = (got[t] || 0) + p.parts[t].rows.length;
+  el.innerHTML = `<div class="joinflow">${Core.TABLE_KEYS.map(t => `<div class="jbox ${got[t] ? 'merged' : ''}"><div class="small muted">${Core.SCHEMA[t].name}</div><div class="n" style="font-size:1.15rem">${got[t] ? got[t] + ' 行' : '<span style="color:var(--ink3)">未提供</span>'}</div></div>`).join('')}</div>` +
+    `<ul class="issues">${pendingImport.map(p => p.ok ? `<li class="ok">${esc(p.fileName)}：识别为 ${Object.keys(p.parts).map(t => Core.SCHEMA[t].name).join('、')}，${p.rowCount} 行</li>` : '').join('')}${pendingImport.flatMap(p => p.messages).map(m => `<li class="${m.level}">${esc(m.text)}</li>`).join('')}</ul>`;
+  $('#impApply').disabled = !got.inspection;
+  if (pendingImport.length && !got.inspection) el.innerHTML += '<p style="color:var(--crit)">还缺"检验结果"（检验数、不良数），无法计算不良率。</p>';
+}
+function combineImport() {
+  const tables = {};
+  for (const p of pendingImport) {
+    if (!p.ok) continue;
+    for (const t in p.parts) {
+      const rows = p.parts[t].rows;
+      if (!tables[t]) { tables[t] = rows.map(r => ({ ...r })); continue; }
+      const idx = new Map(); tables[t].forEach(r => { const k = String(r.batch || '').trim().toUpperCase(); if (k && !idx.has(k)) idx.set(k, r); });
+      for (const r of rows) { const k = String(r.batch || '').trim().toUpperCase(); const ex = k && idx.get(k); if (ex) { for (const f in r) if (ex[f] == null || ex[f] === '') ex[f] = r[f]; } else tables[t].push({ ...r }); }
+    }
+  }
+  return tables;
+}
+function applyImport() {
+  const tables = combineImport();
+  const names = pendingImport.filter(p => p.ok).map(p => p.fileName);
+  const extraMsgs = pendingImport.flatMap(p => p.messages);
+  closeModal();
+  loadImported(tables, names);
+  if (State.A) State.A.issues = [...extraMsgs, ...(State.A.issues || [])];
+  renderOverview();
+  setTab('overview');
+}
+$('#fileInput').addEventListener('change', e => { handleFiles(e.target.files); e.target.value = ''; });
+function downloadTemplates() {
+  fileList('CSV 模板', Core.TABLE_KEYS.map(t => ({ name: '模板_' + Core.SCHEMA[t].name + '.csv', rows: TEMPLATE_ROWS[t].length + 1, text: Core.toCSV(t, TEMPLATE_ROWS[t]) })), '每张表一个文件，第一行是表头。用 Excel 填好后另存为 CSV，再点「导入我的 CSV」。');
+}
+function exportData() {
+  if (!State.tables) return;
+  const pre = State.source === 'sim' ? '模拟数据_' : '导入数据_';
+  fileList('导出当前数据', Core.TABLE_KEYS.filter(t => State.tables[t] && State.tables[t].length).map(t => ({ name: pre + Core.SCHEMA[t].name + '.csv', rows: State.tables[t].length, text: Core.toCSV(t, State.tables[t]) })), '可以用来查看数据格式，或者在 Excel 里改完再导入。');
+}
+
+/* ---------- 绑定 ---------- */
+document.querySelectorAll('#tabs button').forEach(b => b.addEventListener('click', () => setTab(b.dataset.tab)));
+$('#btnAnalyze').onclick = doAnalyze;
+$('#btnShuffle').onclick = () => { closeModal(); let s; do { s = Math.floor(Math.random() * 1e9); } while (s === State.seed); loadSim(s); setTab('trend'); };
+$('#btnReveal').onclick = reveal;
+$('#btnImport').onclick = openImport;
+$('#btnTemplates').onclick = downloadTemplates;
+$('#btnExport').onclick = exportData;
+
+// 供自动化测试调用（只用于测试，不影响分析逻辑）
+window.__app = { State, loadSim, doAnalyze, reveal, setTab };
+
+loadSim(DEMO_SEED);
+})();
+
+</script>
+</body>
+</html>
